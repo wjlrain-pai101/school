@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { ALL_QUESTIONS, DAILY_PLAN, UNITS } from '../data'
+import { categories, getQuestionCategory } from './category'
 import type {
   ChoiceQuestion, DailySessionRecord, MistakeItem, Question, QuestionAttempt, SubjectTrack, UnitId,
 } from '../types/review'
 import {
   applyGradeToMistakes, buildDailySessionPlan, buildUnitPracticePlan,
-  computeMasteryStats, getTrackForDay,
+  computeMasteryStats, buildCategorySpecialtyPlan, buildComprehensiveSessionPlan, minutesOf,
 } from './scheduler'
 
 function choice(id: string, estimatedMinutes = 3, track: SubjectTrack = 'words', unit: UnitId = 1): ChoiceQuestion {
@@ -14,8 +16,6 @@ function choice(id: string, estimatedMinutes = 3, track: SubjectTrack = 'words',
   }
 }
 
-const words = Array.from({ length: 10 }, (_, i) => choice(`w${i}`))
-
 function mistake(questionId: string, nextReviewDay = 4, wrongCount = 1): MistakeItem {
   return {
     questionId, nextReviewDay, wrongCount, unit: 1, track: 'words',
@@ -23,108 +23,119 @@ function mistake(questionId: string, nextReviewDay = 4, wrongCount = 1): Mistake
   }
 }
 
-describe('学习日轮换', () => {
-  it('每三天循环，不受自然周影响', () => {
-    expect([1, 2, 3, 4, 5, 6, 31].map(getTrackForDay)).toEqual([
-      'words', 'sentences', 'reading', 'words', 'sentences', 'reading', 'words',
-    ])
-  })
-  it.each([0, -1, 1.5, NaN, Infinity])('拒绝无效学习日 %s', day => {
-    expect(() => getTrackForDay(day)).toThrow(RangeError)
-  })
-})
+const options = { allQuestions: ALL_QUESTIONS, planTable: DAILY_PLAN }
+const coverage = new Set(categories)
+function verify(plan: ReturnType<typeof buildDailySessionPlan>, queue: MistakeItem[]) {
+  const qs = plan.items.map(i => i.question)
+  const reviews = plan.items.filter(i => i.isReviewItem)
+  expect(new Set(qs.map(q => q.id)).size).toBe(qs.length)
+  expect(plan.estimatedMinutes).toBe(minutesOf(qs))
+  expect(plan.estimatedMinutes).toBeGreaterThanOrEqual(10)
+  expect(plan.estimatedMinutes).toBeLessThanOrEqual(15)
+  expect(new Set(qs.map(getQuestionCategory))).toEqual(plan.mode === 'comprehensive' ? coverage : new Set([plan.mode]))
+  expect(reviews.length / qs.length).toBeLessThanOrEqual(.3)
+  const due = queue.filter(m => m.nextReviewDay <= plan.dayNumber).map(m => m.questionId)
+  for (const r of reviews) expect(due).toContain(r.question.id)
+  return qs.map(q => q.id).sort()
+}
 
-describe('每日题单', () => {
-  it('按表选题并补足本轨，跳过未知、重复和其他轨的计划题', () => {
-    const plan = buildDailySessionPlan({
-      dayNumber: 4, allQuestions: [...words, choice('s', 2, 'sentences')],
-      planTable: [{ dayNumber: 4, questionIds: ['w7', 'w6', 's', 'w6', 'missing'] }],
-    })
-    expect(plan.track).toBe('words')
-    expect(plan.items.map(item => item.question.id)).toEqual(['w7', 'w6', 'w0', 'w1'])
-    expect(plan.items.every(item => !item.isReviewItem)).toBe(true)
-    expect(plan.estimatedMinutes).toBe(12)
+describe('每日综合与专项', () => {
+  it.each([0, -1, 1.5, NaN, Infinity])('拒绝无效学习日 %s', dayNumber => {
+    expect(() => buildDailySessionPlan({ ...options, dayNumber })).toThrow(RangeError)
   })
 
-  it('同等条件优先用未编排的题补时，不为凑满 12 分钟提前用掉下次的题', () => {
-    const planTable = [
-      { dayNumber: 1, questionIds: ['a', 'b'] },
-      { dayNumber: 4, questionIds: ['future', 'extra'] },
-    ]
-    const plan = buildDailySessionPlan({
-      dayNumber: 1, planTable,
-      allQuestions: [choice('a', 4), choice('b', 4), choice('future', 2), choice('extra', 2), choice('free', 2)],
-    })
-    expect(plan.items.map(item => item.question.id)).toEqual(['a', 'b', 'free'])
-    expect(plan.estimatedMinutes).toBe(10)
-  })
-
-  it('优先最早到期、同日错得更多的题，跨轨插入，且不提前抽未到期的题', () => {
-    const queue = [mistake('w0', 5), mistake('w1', 4, 9), mistake('w2', 3), mistake('r', 3, 2)]
-    const plan = buildDailySessionPlan({
-      dayNumber: 4, allQuestions: [...words, choice('r', 3, 'reading')],
-      planTable: [{ dayNumber: 4, questionIds: ['w0', 'w1', 'w2', 'w3'] }],
-      mistakeQueue: queue,
-    })
-    expect(plan.items.filter(i => i.isReviewItem).map(i => i.question.id)).toEqual(['r'])
-    expect(plan.items.filter(i => !i.isReviewItem).map(i => i.question.id)).toEqual(['w3', 'w4', 'w5'])
-    expect(queue[0]?.questionId).toBe('w0')
-  })
-
-  it('计划表与队列重复也只出一次，过滤题库中不存在的错题', () => {
-    const plan = buildDailySessionPlan({
-      dayNumber: 4, allQuestions: [...words, choice('w0')],
-      planTable: [{ dayNumber: 4, questionIds: ['w0', 'w0', 'w1', 'w2', 'w3', 'w4'] }],
-      mistakeQueue: [mistake('w0'), mistake('w0'), mistake('lost', 2)],
-    })
-    expect(plan.items).toHaveLength(5)
-    expect(plan.items.filter(i => i.question.id === 'w0')).toEqual([{ question: words[0], isReviewItem: true }])
-    expect(plan.estimatedMinutes).toBe(15)
-  })
-
-  it('长题不能挤占整天，必要时换用短题以满足回炉比例', () => {
-    const plan = buildDailySessionPlan({
-      dayNumber: 4,
-      allQuestions: [choice('long', 14), choice('huge', 14), choice('short', 1.5), ...words],
-      mistakeQueue: [mistake('huge', 2), mistake('short', 3)],
-    })
-    expect(plan.items.find(i => i.isReviewItem)?.question.id).toBe('short')
-    expect(plan.estimatedMinutes).toBe(10.5)
-    expect(plan.items).toHaveLength(4)
-  })
-
-  it('充足题库能选多道错题且保持 20%–30% 和 10–15 分钟', () => {
-    for (const minutes of [1, 1.5, 2, 2.25, 3, 3.75]) {
-      const allQuestions = Array.from({ length: 24 }, (_, i) => choice(String(i), minutes))
-      const mistakeQueue = allQuestions.slice(0, 8).map(q => mistake(q.id))
-      const { items, estimatedMinutes } = buildDailySessionPlan({ dayNumber: 4, allQuestions, mistakeQueue })
-      const reviews = items.filter(i => i.isReviewItem).length
-      if (minutes <= 2) expect(reviews).toBeGreaterThan(1)
-      expect(reviews / items.length).toBeGreaterThanOrEqual(0.2)
-      expect(reviews / items.length).toBeLessThanOrEqual(0.3)
-      expect(estimatedMinutes).toBeGreaterThanOrEqual(10)
-      expect(estimatedMinutes).toBeLessThanOrEqual(15)
-      expect(new Set(items.map(i => i.question.id)).size).toBe(items.length)
+  it.each(categories)('%s 专项跨日轮换且换组有效，有无错题都达标', category => {
+    const pool = ALL_QUESTIONS.filter(q => getQuestionCategory(q) === category)
+    for (const dayNumber of [...DAILY_PLAN.map(d => d.dayNumber), 22, 365]) {
+      const due = pool.slice(0, 5).map(q => mistake(q.id, dayNumber))
+      for (const mistakeQueue of [[], [...due, mistake(pool[6]!.id, dayNumber + 1), mistake('lost', 1)]]) {
+        let previous: string[] = []
+        for (const seed of [0, 1, 2, 3, 4, 37]) {
+          const plan = buildCategorySpecialtyPlan({ ...options, category, dayNumber, mistakeQueue, seed })
+          expect(plan.mode).toBe(category)
+          const ids = verify(plan, mistakeQueue)
+          expect(ids).not.toEqual(previous)
+          if (mistakeQueue.length) {
+            expect(plan.items.some(i => i.isReviewItem)).toBe(true)
+            expect(ids).not.toContain(pool[6]!.id)
+            expect(ids.filter(id => due.some(m => id === m.questionId))).toHaveLength(plan.items.filter(i => i.isReviewItem).length)
+          }
+          previous = ids
+        }
+      }
     }
   })
 
-  it('错题不足时仍满足时长，超出 30% 的大题留在队列中', () => {
-    const few = buildDailySessionPlan({
-      dayNumber: 4, allQuestions: words.map(q => choice(q.id, 1)), mistakeQueue: [mistake('w0')],
-    })
-    expect(few.estimatedMinutes).toBe(10)
-    expect(few.items.filter(i => i.isReviewItem)).toHaveLength(1)
-    const reading = buildDailySessionPlan({
-      dayNumber: 3, allQuestions: [choice('read', 11, 'reading'), choice('w', 2)],
-      mistakeQueue: [mistake('w', 3)],
-    })
-    expect(reading.items.map(i => i.question.id)).toEqual(['read'])
+  it.each(categories)('%s 无错题时相邻组新题互不重复，固定种子可复现', category => {
+    const input = { ...options, dayNumber: 1, category }
+    let previous = new Set<string>()
+    for (let seed = 0; seed <= 40; seed++) {
+      const plan = buildCategorySpecialtyPlan({ ...input, seed })
+      const ids = verify(plan, [])
+      expect(ids.every(id => !previous.has(id))).toBe(true)
+      expect(buildCategorySpecialtyPlan({ ...input, seed })).toEqual(plan)
+      previous = new Set(ids)
+    }
+    const nextDay = buildCategorySpecialtyPlan({ ...input, dayNumber: 2 })
+    expect(verify(nextDay, [])).not.toEqual(verify(buildCategorySpecialtyPlan(input), []))
+  })
+
+  it('到期长文、预设重叠、重复与未知 ID 均能处理，保留能放下的计划题', () => {
+    const mistakeQueue = [mistake('r-sea', 1), mistake('r-sea', 1), mistake('w-diary-1', 2), mistake('lost', 1)]
+    const plan = buildComprehensiveSessionPlan({ ...options, dayNumber: 1, mistakeQueue })
+    expect(verify(plan, mistakeQueue)).not.toContain('w-diary-1')
+    expect(plan.items.filter(i => i.isReviewItem).map(i => i.question.id)).toEqual(['r-sea'])
+    expect(plan.items.some(i => i.question.id === 's-person')).toBe(true)
+  })
+
+  it('同等条件优先最早到期且错得多的题，输入队列保持不变', () => {
+    const mistakeQueue = [mistake('w-back', 3, 8), mistake('w-play', 2), mistake('w-house', 2, 3)]
+    const plan = buildDailySessionPlan({ ...options, dayNumber: 3, mistakeQueue })
+    verify(plan, mistakeQueue)
+    expect(plan.items.filter(i => i.isReviewItem).map(i => i.question.id)).toEqual(['w-house'])
+    expect(mistakeQueue[0]?.questionId).toBe('w-back')
+  })
+
+  it('队列覆盖全库时仍有完整练习，额外回炉最多三成', () => {
+    for (const next of [1, 2]) {
+      const mistakeQueue = ALL_QUESTIONS.map(q => mistake(q.id, next))
+      const input = { ...options, dayNumber: 1, mistakeQueue }
+      verify(buildDailySessionPlan(input), mistakeQueue)
+      for (const category of categories) verify(buildCategorySpecialtyPlan({ ...input, category }), mistakeQueue)
+    }
+  })
+
+  it.each(DAILY_PLAN)('第 $dayNumber 天多类同时到期，统计实际回炉题并校验时长', ({ dayNumber, questionIds }) => {
+    const mistakeQueue = [...new Set([...questionIds, 'r-music', 'r-harbour', 'w-form', 's-action', 'w-trunk'])]
+      .map(id => mistake(id, dayNumber))
+    const plan = buildComprehensiveSessionPlan({ ...options, dayNumber, mistakeQueue })
+    const ids = verify(plan, mistakeQueue)
+    const scheduled = mistakeQueue.filter(m => ids.includes(m.questionId))
+    expect(scheduled.length).toBeGreaterThan(0)
+    expect(scheduled.length).toBeLessThanOrEqual(ids.length * .3)
+    expect(ids.length - scheduled.length).toBeLessThanOrEqual(questionIds.length)
+    expect(plan.items.filter(i => i.isReviewItem)).toHaveLength(scheduled.length)
   })
 
   it('空库、非法预计用时和单题超时不会生成无效题单', () => {
     const allQuestions = [0, NaN, -3, 15.01, Infinity].map(n => choice(String(n), n))
     expect(buildDailySessionPlan({ dayNumber: 1, allQuestions }).items).toEqual([])
     expect(buildDailySessionPlan({ dayNumber: 1, allQuestions: [] }).estimatedMinutes).toBe(0)
+  })
+
+  it('各单元筛选与全量、智能精选', () => {
+    for (const u of UNITS) {
+      const full = buildUnitPracticePlan(ALL_QUESTIONS, u.id)
+      for (const category of categories) {
+        expect(buildUnitPracticePlan(ALL_QUESTIONS, u.id, category))
+          .toEqual(full.filter(q => getQuestionCategory(q) === category))
+      }
+      const smart = buildUnitPracticePlan(ALL_QUESTIONS, u.id, undefined, 'smart')
+      expect(new Set(smart.map(getQuestionCategory))).toEqual(coverage)
+      expect(minutesOf(smart)).toBeGreaterThanOrEqual(10)
+      expect(minutesOf(smart)).toBeLessThanOrEqual(15)
+      expect(minutesOf(full)).toBeGreaterThanOrEqual(minutesOf(smart))
+    }
   })
 })
 

@@ -1,4 +1,6 @@
 export type SubjectTrack = 'words' | 'sentences' | 'reading'
+export type PracticeCategory = 'pinyin' | 'vocab' | 'reading' | 'sentence'
+export type DailyPracticeMode = 'comprehensive' | PracticeCategory
 export type UnitId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 export type IllustrationId =
   | 'lianhua-mountain'
@@ -162,6 +164,9 @@ export interface QuestionAttempt {
 export interface DailySessionRecord {
   id: string
   kind: 'daily' | 'unit'
+  mode?: DailyPracticeMode
+  /** 自选课表时记录题目来源，打卡仍按 dayNumber 计。 */
+  planDay?: number
   dayNumber: number
   track: SubjectTrack | 'mixed'
   startedAt: number
@@ -199,7 +204,8 @@ export interface PlannedQuestion {
 
 export interface DailySessionPlan {
   dayNumber: number
-  track: SubjectTrack
+  mode: DailyPracticeMode
+  track: SubjectTrack | 'mixed'
   items: PlannedQuestion[]
   estimatedMinutes: number
 }

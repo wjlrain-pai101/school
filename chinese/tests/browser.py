@@ -76,15 +76,18 @@ def check(browser, w, h):
         page.get_by_label("口算结果").fill(str(sum(map(int, values))))
         button("确认解锁").click()
 
-    def export(action, filename):
+    def export(action, filename, title="综合练习卷"):
         with page.expect_download(timeout=15000) as download:
             button(action).click()
+        assert title in download.value.suggested_filename
         download.value.save_as(folder / filename)
         assert (folder / filename).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
         img = find(".preview img").first
         img.wait_for()
         img.evaluate("el=>el.decode()")
         assert img.evaluate("el=>el.naturalWidth") == 1600
+        assert title in img.get_attribute("alt")
+        assert find(".preview").evaluate("el=>el.scrollWidth <= el.clientWidth")
         snap(filename[:-4] + "-preview")
         find(".preview").get_by_role("button", name="关闭").click()
 
@@ -108,12 +111,75 @@ def check(browser, w, h):
         page.evaluate("window.dispatchEvent(new Event('afterprint'))")
         snap("printed" + str(graded), False)
 
+    def estimate(section):
+        return int(re.search(r"约 (\d+) 分钟", section.inner_text())[1])
+
+    def check_mode(category, label, tag):
+        button("专项练习").click()
+        assert find(".category-cards button").count() == 4
+        button(label + "专项").click()
+        summary = find(".specialty-plan")
+        assert label + "专项" in summary.inner_text() and "单元" in summary.inner_text()
+        before = summary.inner_text()
+        button("换一组题").click()
+        assert before != summary.inner_text(), (category, before)
+        minutes = estimate(summary)
+        assert 10 <= minutes <= 15
+        count = int(re.search(r"(\d+) 道题", summary.inner_text())[1])
+        snap(tag + "-summary")
+        button("开始今日专项练习").click()
+        assert find(".practice-mode").inner_text() == label + "专项"
+        assert estimate(find(".timer")) == minutes
+        assert find(".steps button").count() == count
+        snap(tag)
+        for index in range(count):
+            button(f"第{index+1}题").click()
+            assert find(".question .category").inner_text() == label
+            snap(f"{tag}-question-{index+1}", False)
+        if category == "pinyin":
+            export("导出练习卷 PNG", "pinyin-blank.png", "拼音专项卷")
+        if category == "sentence":
+            button("进入批改").click()
+            gate()
+            assert find(".practice-mode").inner_text() == label + "专项"
+            assert find(".question .category").all_inner_texts() == [label] * count
+            for i in range(count):
+                find(".grade-row .correct").nth(i).click()
+            button("完成批改并保存进度").click()
+            find(".report").wait_for()
+            snap("specialty-scorecard")
+            export("导出答卷与成绩单长图 (PNG)", "sentence-report.png", "写句子专项卷")
+            button("完成，返回首页").click()
+            assert "第 3 天" in find(".eyebrow").inner_text()
+        else:
+            button("退出练习").click()
+            assert "第 2 天" in find(".eyebrow").inner_text()
+            button("专项练习").click()
+            button(label + "专项").click()
+            assert estimate(summary) == minutes
+            button("继续今日专项练习").wait_for()
+            button("综合练习").click()
+
     try:
-        button("开始今日练习").wait_for()
+        button("开始今日综合练习").wait_for()
+        assert estimate(find(".hero")) == 13
+        assert find(".counts .badge").count() == 4
+        assert find(".metrics progress").count() == 4
         snap("home")
-        button("开始今日练习").click()
+        button("下一周").click()
+        button("下一周").click()
+        button("第21天 红棉").click()
+        assert "期末冲刺" in find(".hero").inner_text()
+        snap("day21")
+        button("回到今天").click()
+        button("专项练习").click()
+        snap("specialty")
+        button("综合练习").click()
+        button("开始今日综合练习").click()
         canvas = find(".ink-canvas").first
         canvas.wait_for()
+        assert find(".practice-mode").inner_text() == "综合练习"
+        assert find(".question .category").inner_text() == "拼音"
         snap("practice")
         button("暂停").click()
         paused = find(".timer").inner_text()
@@ -145,11 +211,36 @@ def check(browser, w, h):
         assert has_ink(canvas)
         snap("resumed")
         button("第2题").click()
-        find(".choices button").nth(1).click()
-        button("第3题").click()
+        assert find(".question .category").inner_text() == "字词"
+        draw(find(".ink-canvas").first)
+        assert has_ink(find(".ink-canvas").first)
         button("切换键盘输入").click()
         page.get_by_label("第1空文字").fill("头")
+        snap("vocab")
+        button("第3题").click()
+        assert find(".question .category").inner_text() == "写句子"
+        draw(find(".composition .ink-canvas"))
+        snap("composition")
+        button("切换键盘输入").click()
+        find("textarea").fill("春雨一来，小树就笑着招手。")
+        page.reload()
+        assert "小树" in find("textarea").input_value()
+        assert has_ink(find(".composition .ink-canvas"))
         button("第4题").click()
+        assert find(".question .category").inner_text() == "阅读"
+        find(".choices button").nth(1).click()
+        if w < 740:
+            button("查看原文").click()
+            snap("drawer")
+            find("dialog .passage p button").first.click()
+        else:
+            find(".passage p button").first.click()
+        assert "狂欢" in find("textarea").first.input_value()
+        draw(find(".sub-questions .ink-canvas").last)
+        assert has_ink(find(".sub-questions .ink-canvas").last)
+        page.evaluate("window.scrollTo(0,0)")
+        assert find(".steps .answered").count() == 4
+        snap("reading")
         if args.engine == "chromium" and w == 1440:
             page.wait_for_load_state("networkidle")
             context.set_offline(True)
@@ -163,18 +254,17 @@ def check(browser, w, h):
         button("确认解锁").click()
         assert find(".reference").count() == 0 and page.get_by_role("alert").is_visible()
         gate()
-        assert "自动判分" in find(".question").nth(1).inner_text()
-        assert "全对" in find(".question").nth(1).locator("strong").first.inner_text()
-        assert "头" == page.evaluate("""async()=>{let db=await new Promise(r=>{let o=indexedDB.open('sz-g3-chinese-db');o.onsuccess=()=>r(o.result)})
-          let all=await new Promise(r=>{let t=db.transaction('sessions').objectStore('sessions').getAll();t.onsuccess=()=>r(t.result)})
-          db.close();return all[0].attempts[2].textBySlot['w-body-1']}""")
+        assert find(".practice-mode").inner_text() == "综合练习"
+        assert find(".question .category").all_inner_texts() == ["拼音", "字词", "写句子", "阅读"]
+        assert "✓ 正确" in find(".question").nth(3).inner_text()
         button("红笔批注").first.click()
         draw(find(".student .ink-canvas"))
         find(".question").first.evaluate("el=>el.scrollIntoView()")
         snap("grade")
         find(".grade-row .partial").first.click()
         find(".grade-row input").first.fill("注意笔顺")
-        find(".grade-row .wrong").nth(2).click()
+        find(".grade-row .wrong").nth(1).click()
+        find(".grade-row .correct").nth(2).click()
         find(".grade-row .correct").nth(3).click()
         button("完成批改并保存进度").click()
         page.get_by_text("63%").wait_for()
@@ -183,9 +273,16 @@ def check(browser, w, h):
         if w == 1440:
             printing(True)
         button("完成，返回首页").click()
-        page.get_by_text("秋诗与病句小诊所").wait_for()
+        page.get_by_text("榕树下的朗读声").wait_for()
         button("单元专项").click()
         snap("units")
+        unit = find(".units .card").first
+        assert 10 <= estimate(unit) <= 15
+        unit.locator("input[type=checkbox]").check()
+        assert estimate(unit) > 15
+        for c in ["拼音", "字词", "阅读", "写句子", "全部"]:
+            unit.get_by_role("button", name=c, exact=True).click()
+            assert estimate(unit) > 0
         button("错题本").click()
         snap("mistakes")
         assert find(".card .wrong").count() == 2
@@ -199,11 +296,15 @@ def check(browser, w, h):
             button("导出 JSON").click()
         data = json.loads(backup.value.path().read_text(encoding="utf-8"))
         graded = next(s for s in data["sessions"] if "completedAt" in s)
+        assert graded["kind"] == "daily" and graded["mode"] == "comprehensive"
+        assert graded["attempts"][1]["textBySlot"]["w-body-1"] == "头"
+        assert all(a["inkBySlot"] for a in graded["attempts"])
         assert len(graded["attempts"][0]["inkBySlot"]["w-diary-1-1"]["strokes"]) == 2
         assert graded["attempts"][0]["parentInk"]["strokes"][0]["color"] == "#C84B31"
         assert data["progress"]["currentDay"] == 2
         assert sorted(m["nextReviewDay"] for m in data["progress"]["mistakeQueue"]) == [2, 3]
         button("单元专项").click()
+        find(".units .card").first.get_by_role("button", name="写句子", exact=True).click()
         page.get_by_label("第1单元题型").select_option("proofread")
         find(".units .primary").first.click()
         assert page.get_by_label("仅手写笔（防误触）").is_checked()
@@ -211,49 +312,40 @@ def check(browser, w, h):
         draw(find(".ink-canvas").first)
         snap("proofread")
         button("退出练习").click()
-        button("单元专项").click()
-        page.get_by_label("第1单元题型").select_option("reading-group")
-        find(".units .primary").first.click()
-        find(".choices button").nth(1).click()
-        if w < 740:
-            button("查看原文").click()
-            snap("drawer")
-            find("dialog .passage p button").first.click()
-        else:
-            find(".passage p button").first.click()
-        assert "狂欢" in find("textarea").first.input_value()
-        page.evaluate("window.scrollTo(0,0)")
-        snap("reading")
-        button("进入批改").click()
-        gate()
-        page.get_by_text("✓ 正确", exact=False).first.wait_for()
-        snap("reading-grade", False)
-        button("返回作答").click()
-        button("退出练习").click()
-        button("开始今日练习").click()
+        button("开始今日综合练习").click()
+        find('.steps button[title="古诗与名言默写"]').first.click()
         find(".poem").wait_for()
         snap("poem")
-        find('.steps button[title="练写句子"]').first.click()
-        find(".composition").wait_for()
-        draw(find(".composition .ink-canvas"))
-        snap("composition")
-        button("切换键盘输入").click()
-        find("textarea").fill("春雨一来，小树就笑着招手。")
-        page.reload()
-        assert "小树" in find("textarea").input_value()
-        assert has_ink(find(".composition .ink-canvas"))
+        button("第1题").click()
+        find(".choices button").first.click()
+        button("进入批改").click()
+        gate()
+        assert "自动判分" in find(".question").first.inner_text()
+        assert "全对" in find(".question").first.locator("strong").first.inner_text()
+        snap("auto-grade")
+        button("返回作答").click()
         button("退出练习").click()
+        for cat, label in [("pinyin", "拼音"), ("vocab", "字词"), ("reading", "阅读"), ("sentence", "写句子")]:
+            check_mode(cat, label, "specialty-" + cat)
         button("数据与设置").click()
+        with page.expect_download() as updated:
+            button("导出 JSON").click()
+        saved = json.loads(updated.value.path().read_text(encoding="utf-8"))
+        assert saved["progress"]["currentDay"] == 3
+        assert {s["mode"] for s in saved["sessions"] if s["kind"] == "daily" and s["dayNumber"] == 2} == {
+            "comprehensive", "pinyin", "vocab", "reading", "sentence"}
+        assert any(s.get("mode") == "sentence" and s.get("completedAt") for s in saved["sessions"])
         page.get_by_label("家长防偷看", exact=False).click()
         gate()
         page.on("dialog", lambda dialog: dialog.accept())
         button("清空重来").click()
-        page.get_by_text("校园字词热身", exact=True).wait_for()
+        page.get_by_text("莲花山下的校园", exact=True).wait_for()
         button("数据与设置").click()
+        del graded["mode"]
         find('input[type=file]').set_input_files({"name":"backup.json", "mimeType":"application/json",
             "buffer":json.dumps(data).encode()})
-        page.get_by_text("秋诗与病句小诊所").wait_for()
-        button("开始今日练习").click()
+        page.get_by_text("榕树下的朗读声").wait_for()
+        button("开始今日综合练习").click()
         button("进入批改").click()
         page.get_by_text("亲子批改台").wait_for()
         snap("unlocked-after-import", False)

@@ -1,7 +1,8 @@
 import type { DailySessionRecord, IllustrationId, Question, QuestionAttempt } from '../types/review'
 import { blue, drawLayer, grid, ink, jade, kai, lined, original, proofHeight, red, sans, sheetWidth } from './ink'
 import { response, stack, textBlock, type Block } from './response'
-import { circled, clock, grades, letter, prompt, questionFor, references, sessionTitle, summarize, types } from './session'
+import { circled, clock, grades, letter, prompt, questionFor, references, sessionLabel, sessionTopic, summarize, types } from './session'
+import { categoryNames, getQuestionCategory } from './category'
 
 const width = 800
 const margin = 44
@@ -13,8 +14,8 @@ const maxHeight = 4800
 export interface PaperImage { blob: Blob; name: string }
 
 export function paperTitle(session: DailySessionRecord, graded: boolean) {
-  const topic = session.kind === 'daily' ? '第' + session.dayNumber + '天' : sessionTitle(session)
-  return '深圳三上语文-' + topic + (graded ? '答卷与成绩单' : '练习卷')
+  const topic = session.kind === 'daily' ? '第' + session.dayNumber + '天' : sessionTopic(session)
+  return '深圳三上语文-' + topic + '-' + sessionLabel(session) + '卷' + (graded ? '-答卷与成绩单' : '')
 }
 
 export function paginate(blocks: Block[], limit: number) {
@@ -119,15 +120,16 @@ function gradedAnswer(q: Question, a: QuestionAttempt): Block {
 async function paperBlocks(s: DailySessionRecord, graded: boolean, answers: boolean) {
   const stats = summarize(s)
   const heading = [
-    text('深圳小学三年级语文 · ' + (graded ? '今日复习成绩单' : '每日滚动复习卷'), 32, jade, kai),
-    text(sessionTitle(s), 24, ink, kai),
+    text('深圳三年级语文 · ' + sessionLabel(s) + '卷' + (graded ? ' · 答卷与成绩单' : ''), 30, jade, kai),
+    text(sessionTopic(s), 24, ink, kai),
     text(graded ? `得分率 ${stats.percent}%　全对 ${stats.correct}　半对 ${stats.partial}　错题 ${stats.wrong}　用时 ${clock(s.durationMinutes)}　${new Date(s.completedAt ?? s.startedAt).toLocaleDateString('zh-CN')}`
       : '姓名 ____________　　 日期 ____________　　 用时 ______ 分钟', 18),
   ]
   const blocks: Block[] = [stack(heading)]
   for (const [i, a] of s.attempts.entries()) {
     const q = questionFor(a)
-    const label = text((i + 1) + '　' + types[q.type] + (a.isReviewItem ? ' · 回炉' : ''), 23, jade)
+    const label = text((i + 1) + '　【' + categoryNames[getQuestionCategory(q)] + '】' +
+      types[q.type] + (a.isReviewItem ? ' · 回炉' : ''), 23, jade)
     const top: Block = { height: label.height, paint(ctx) {
       label.paint(ctx)
       if (!graded) return
@@ -182,7 +184,7 @@ async function render(s: DailySessionRecord, graded: boolean, answers: boolean, 
     body.paint(ctx)
     ctx.fillStyle = '#727C74'
     ctx.font = '14px ' + sans
-    ctx.fillText('三年级上册 · 2026 秋　　　　　　　　　' + (i + 1) + ' / ' + pages.length, 0, height - margin - 16)
+    ctx.fillText('三年级上册 · 2026 秋　' + sessionLabel(s) + '卷　　　　' + (i + 1) + ' / ' + pages.length, 0, height - margin - 16)
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b =>
       b ? resolve(b) : reject(new Error('图片过大，无法生成')), 'image/png'))
     canvas.width = canvas.height = 0

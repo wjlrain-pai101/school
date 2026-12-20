@@ -13,13 +13,13 @@ function recite(unit: UnitId, id: string, sourceTitle: string, author: string, i
 
 function edit(unit: UnitId, id: string, errorType: Correction | [Correction, Correction],
   originalSentence: string, correctedSentence: string, symbolGuide: string, explanation: string): ProofreadQuestion {
-  return { id, unit, track: 'sentences', type: 'proofread', estimatedMinutes: Array.isArray(errorType) ? 3 : 2,
+  return { id, unit, track: 'sentences', type: 'proofread', estimatedMinutes: 2,
     illustrationId: 'proofread-guide', originalSentence, correctedSentence, errorType, symbolGuide, explanation }
 }
 
 function write(unit: UnitId, id: string, illustrationId: IllustrationId, exampleSentence: string,
   prompt: string, referenceAnswers: [string, string], rubricPoints: string[]): SentenceWriteQuestion {
-  return { id, unit, track: 'sentences', type: 'sentence-write', estimatedMinutes: 4,
+  return { id, unit, track: 'sentences', type: 'sentence-write', estimatedMinutes: 3,
     illustrationId, exampleSentence, prompt, referenceAnswers, rubricPoints }
 }
 

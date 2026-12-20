@@ -1,9 +1,10 @@
 import { ALL_QUESTIONS, DAILY_PLAN, DAILY_THEMES } from '../data'
 import type {
   AppProgressState, DailySessionRecord, GradeStatus, PlannedQuestion, Question, QuestionAttempt,
-  ReadingSubQuestion, SubjectTrack,
+  DailyPracticeMode, DailySessionPlan, ReadingSubQuestion, SubjectTrack,
 } from '../types/review'
-import { applyGradeToMistakes, buildDailySessionPlan } from './scheduler'
+import { applyGradeToMistakes, buildCategorySpecialtyPlan, buildComprehensiveSessionPlan, minutesOf } from './scheduler'
+import { modeName } from './category'
 
 const bank = new Map(ALL_QUESTIONS.map(q => [q.id, q]))
 export function questionFor(a: Pick<QuestionAttempt, 'questionId'>) {
@@ -26,25 +27,33 @@ export function dailyTitle(day: number) {
   return themeFor(day).title.replace(/^第 \d+ 天/, '第 ' + day + ' 天')
 }
 
-export function dailyPlan(day: number, progress: AppProgressState) {
-  const offset = day - themeFor(day).dayNumber
-  const planTable = DAILY_PLAN.map(d => ({ ...d, dayNumber: d.dayNumber + offset }))
-  const plan = buildDailySessionPlan({ dayNumber: day, allQuestions: ALL_QUESTIONS,
-    planTable, mistakeQueue: progress.mistakeQueue })
-  // 整个板块都在错题队列时也要能进入下一学习日。
-  if (!plan.items.length) {
-    const ids = planTable.find(d => d.dayNumber === day)!.questionIds
-    plan.items = ids.map(questionId => ({ question: questionFor({ questionId }), isReviewItem: true }))
-    plan.estimatedMinutes = plan.items.reduce((n, item) => n + item.question.estimatedMinutes, 0)
-  }
-  return plan
+export function dailyPlan(dayNumber: number, progress: AppProgressState,
+  mode: DailyPracticeMode = 'comprehensive', seed = 0, planDay = dayNumber) {
+  const options = { dayNumber, allQuestions: ALL_QUESTIONS, mistakeQueue: progress.mistakeQueue, seed }
+  if (mode !== 'comprehensive') return buildCategorySpecialtyPlan({ ...options, category: mode })
+  const preset = DAILY_PLAN[(planDay - 1) % DAILY_PLAN.length]!
+  return buildComprehensiveSessionPlan({ ...options, planTable: [{ ...preset, dayNumber }] })
+}
+
+export function startDaily(plan: DailySessionPlan, planDay = plan.dayNumber): DailySessionRecord {
+  const session = createSession('daily', plan.dayNumber, plan.items, plan.track, plan.mode)
+  if (planDay !== plan.dayNumber) session.planDay = planDay
+  return session
+}
+
+export function draftPlan(s: DailySessionRecord): DailySessionPlan {
+  if (!s.mode) throw new Error('旧版练习请从历史记录继续作答')
+  const items = s.attempts.map(a => ({ question: questionFor(a), isReviewItem: a.isReviewItem }))
+  return { dayNumber: s.dayNumber, mode: s.mode, track: s.track, items,
+    estimatedMinutes: minutesOf(items.map(i => i.question)) }
 }
 
 export function createSession(kind: DailySessionRecord['kind'], day: number, items: PlannedQuestion[],
-  track: SubjectTrack | 'mixed' = 'mixed'): DailySessionRecord {
+  track: SubjectTrack | 'mixed' = 'mixed', mode?: DailyPracticeMode): DailySessionRecord {
   const startedAt = Date.now()
   return {
     kind, dayNumber: day, id: kind + '-' + startedAt, startedAt, durationMinutes: 0, track,
+    ...(mode && { mode }),
     attempts: items.map(({ question, isReviewItem }) => ({
       questionId: question.id, unit: question.unit, track: question.track, isReviewItem,
       status: 'ungraded', inkBySlot: {}, textBySlot: {}, autoGraded: false,
@@ -52,11 +61,25 @@ export function createSession(kind: DailySessionRecord['kind'], day: number, ite
   }
 }
 
+export function sessionLabel(s: DailySessionRecord) {
+  if (s.mode) return modeName(s.mode)
+  if (s.kind === 'unit' && s.attempts.every(a => a.isReviewItem)) return '错题重练'
+  if (s.kind === 'unit' && s.track === 'mixed') return '单元专项'
+  return trackNames[s.track] + '练习'
+}
+
+export function sessionTopic(s: DailySessionRecord) {
+  if (s.kind === 'unit') {
+    if (s.attempts.every(a => a.isReviewItem)) return '错题本'
+    if (s.track !== 'mixed' && !s.mode) return '第 ' + s.dayNumber + ' 天 · 自选'
+    return '第 ' + s.attempts[0]?.unit + ' 单元'
+  }
+  if (s.planDay) return '第 ' + s.dayNumber + ' 天 · 自选' + dailyTitle(s.planDay)
+  return s.mode === 'comprehensive' ? dailyTitle(s.dayNumber) : '第 ' + s.dayNumber + ' 天'
+}
+
 export function sessionTitle(s: DailySessionRecord) {
-  if (s.kind === 'daily') return dailyTitle(s.dayNumber)
-  if (s.attempts.every(a => a.isReviewItem)) return '错题重练'
-  if (s.track !== 'mixed') return dailyTitle(s.dayNumber) + ' · 自选'
-  return '第 ' + s.attempts[0]?.unit + ' 单元专项'
+  return sessionTopic(s) + ' · ' + sessionLabel(s)
 }
 
 export function clock(minutes: number) {

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_QUESTIONS } from '../data'
+import { ALL_QUESTIONS, DAILY_PLAN } from '../data'
 import type { AppProgressState, DailySessionRecord } from '../types/review'
 import { paginate, paperTitle } from './exportPaper'
 import { response } from './response'
-import { answered, autoGrade, clock, createSession, dailyPlan, dailyTitle, finish, prompt, questionFor, references, summarize } from './session'
+import { categories, modeName } from './category'
+import { computeMasteryStats } from './scheduler'
+import { answered, autoGrade, clock, createSession, dailyPlan, dailyTitle, draftPlan, finish,
+  prompt, questionFor, references, sessionLabel, startDaily, summarize } from './session'
 
 const progress: AppProgressState = { currentDay: 1, updatedAt: 0, mistakeQueue: [] }
 function practice(...ids: string[]) {
@@ -58,15 +61,45 @@ describe('练习、批改与错题', () => {
     expect(result.session.completedAt).toBe(100)
     expect(() => finish(result.session, result.progress)).toThrow()
   })
-  it('专项练习更新错题但不跳过今日任务', () => {
+  it('单元练习更新错题但不跳过今日任务', () => {
     const s: DailySessionRecord = { ...autoGrade(practice('w-back')), kind: 'unit' }
     const result = finish(s, progress)
     expect(result.progress.currentDay).toBe(1)
     expect(result.progress.mistakeQueue[0]?.wrongCount).toBe(1)
   })
   it('下一轮课表保留学习日序号和主题', () => {
-    expect(dailyTitle(22)).toBe('第 22 天 · 校园字词热身')
+    expect(dailyTitle(22)).toBe('第 22 天 · 莲花山下的校园')
     expect(dailyPlan(22, progress).items).toEqual(dailyPlan(1, progress).items)
+  })
+  it.each(['comprehensive', ...categories] as const)('%s 批改后打卡，保留原始卷、模式和标题', mode => {
+    const plan = dailyPlan(1, progress, mode, 3)
+    const session = startDaily(plan)
+    expect(session).toMatchObject({ kind: 'daily', mode })
+    expect(draftPlan(session)).toEqual(plan)
+    expect(sessionLabel(session)).toBe(modeName(mode))
+    for (const graded of [true, false]) expect(paperTitle(session, graded)).toContain(modeName(mode) + '卷')
+    for (const attempt of session.attempts) attempt.status = 'correct'
+    const next = finish(session, progress).progress
+    expect(next.currentDay).toBe(2)
+    expect(finish(session, next).progress.currentDay).toBe(2)
+  })
+  it('自选综合课表仍按当前学习日打卡', () => {
+    const s = startDaily(dailyPlan(1, progress, 'comprehensive', 0, 21), 21)
+    expect(s).toMatchObject({ dayNumber: 1, planDay: 21, kind: 'daily' })
+    expect(s.attempts.map(a => a.questionId)).toEqual(DAILY_PLAN[20]!.questionIds)
+    for (const a of s.attempts) a.status = 'partial'
+    expect(finish(s, progress).progress.currentDay).toBe(2)
+  })
+  it('按原题 ID 拆分历史字词轨的拼音和字词，重复作答只看最新评级', () => {
+    const s = practice('w-back', 'w-diary-1', 'w-body', 's-herd', 'r-flowers')
+    for (const a of s.attempts) a.status = 'partial'
+    const recent = practice('w-back', 'w-body')
+    recent.attempts[0]!.status = 'correct'
+    recent.attempts[1]!.status = 'wrong'
+    const stats = computeMasteryStats([{ ...recent, completedAt: 9 }, { ...s, completedAt: 1 }], progress)
+    expect(categories.map(c => stats.byCategory[c].percent)).toEqual([75, 0, 50, 50])
+    expect(stats.byCategory.pinyin.graded).toBe(2)
+    expect(stats.byTrack.words.graded).toBe(3)
   })
 })
 
@@ -81,7 +114,7 @@ describe('制卷', () => {
   })
   it('练习和成绩文件区分命名，计时进位正确', () => {
     const s = practice('w-back')
-    expect(paperTitle(s, false)).toBe('深圳三上语文-第1天练习卷')
+    expect(paperTitle(s, false)).toBe('深圳三上语文-第1天-字词练习卷')
     expect(paperTitle(s, true)).toContain('答卷与成绩单')
     expect(clock(59.9 / 60)).toBe('01:00')
     expect(clock(12.5)).toBe('12:30')

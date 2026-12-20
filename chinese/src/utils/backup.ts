@@ -1,6 +1,7 @@
 import type {
   AppProgressState, DailySessionRecord, InkCanvasData, MistakeItem, QuestionAttempt,
 } from '../types/review'
+import { isCategory } from './category'
 
 export interface Backup {
   version: 1
@@ -66,6 +67,8 @@ function session(value: unknown): value is DailySessionRecord {
   return object(value) && typeof value.id === 'string' && value.id.length > 0
     && positiveInt(value.dayNumber) && (value.kind === 'daily' || value.kind === 'unit')
     && (track(value.track) || value.track === 'mixed')
+    && (value.mode === undefined || value.mode === 'comprehensive' || isCategory(value.mode))
+    && (value.planDay === undefined || positiveInt(value.planDay))
     && nonnegative(value.startedAt) && nonnegative(value.durationMinutes)
     && (value.completedAt === undefined || nonnegative(value.completedAt))
     && Array.isArray(value.attempts) && value.attempts.every(attempt)

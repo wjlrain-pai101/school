@@ -6,20 +6,25 @@ import type { Gap } from './questionParts'
 
 type Slot = [answer: string, pinyin: string[], hint: string]
 
-function diary(unit: UnitId, illustrationId: IllustrationId, ...parts: (string | Slot)[]): PinyinWriteQuestion {
-  const id = `w-diary-${unit}`
+function spelling(unit: UnitId, id: string, illustrationId: IllustrationId, ...parts: (string | Slot)[]): PinyinWriteQuestion {
   let number = 0
   const contextSegments = parts.map((part): ContextSegment => {
     if (typeof part === 'string') return { type: 'text', text: part }
     const [answer, pinyin, hint] = part
     return { type: 'slot', id: `${id}-${++number}`, answer, pinyin, hint }
   })
-  return { id, unit, illustrationId, track: 'words', type: 'pinyin-write', estimatedMinutes: 4, contextSegments }
+  return { id, unit, illustrationId, track: 'words', type: 'pinyin-write',
+    estimatedMinutes: number <= 3 ? 2 : 3, contextSegments }
+}
+
+function diary(unit: UnitId, illustrationId: IllustrationId, ...parts: (string | Slot)[]) {
+  return spelling(unit, `w-diary-${unit}`, illustrationId, ...parts)
 }
 
 function fill(unit: UnitId, id: string, subType: WordFillQuestion['subType'],
   prompt: string, gaps: Gap[], explanation: string): WordFillQuestion {
-  return { id, unit, track: 'words', type: 'word-fill', subType, estimatedMinutes: 3,
+  const chars = gaps.reduce((sum, gap) => sum + gap[1].length, 0)
+  return { id, unit, track: 'words', type: 'word-fill', subType, estimatedMinutes: chars <= 6 ? 2 : 3,
     prompt, blanks: blanks(id, gaps), explanation }
 }
 
@@ -77,6 +82,29 @@ export const WORD_QUESTIONS: Question[] = [
     '的试读机会，', ['刻苦', ['kè', 'kǔ'], '“刻”右边立刀旁先竖后竖钩。'],
     '学习，终于靠自己的', ['努力', ['nǔ', 'lì'], '“努”下方写“力”，钩向左收。'], '赶了上来。'),
 
+  spelling(2, 'w-postcard', 'autumn-maple', '深圳的秋天来得晚。梧桐山上，风儿送来一阵',
+    ['清凉', ['qīng', 'liáng'], '“清”左边是三点水，“凉”左边是两点水。'],
+    '，几棵', ['枫树', ['fēng', 'shù'], '两字都用木字旁，“枫”右边是“风”。'],
+    '已经红了，山脚的果园正飘出', ['香甜', ['xiāng', 'tián'], '“香”上禾下日，“甜”左舌右甘。'], '的气味。'),
+  spelling(5, 'w-meadow', 'flower-school', '在莲花山的',
+    ['草地', ['cǎo', 'dì'], '“草”下面是“早”，“地”左边是提土旁。'],
+    '上，我蹲下来，看见一朵', ['蒲公英', ['pú', 'gōng', 'yīng'], '“蒲”和“英”都有草字头，“蒲”的三点水写在草字头下方。'],
+    '正慢慢', ['合拢', ['hé', 'lǒng'], '“合”中间的短横别漏掉，“拢”右边是“龙”。'], '花瓣。'),
+  spelling(7, 'w-pond', 'nature-music', '洪湖公园的',
+    ['池塘', ['chí', 'táng'], '“池”有三点水，“塘”左边是提土旁。'],
+    '里，云朵和高楼', ['倒映', ['dào', 'yìng'], '“倒”左边是单人旁，“映”左边是日字旁。'],
+    '在水中。风儿一吹，水波翻动，像在翻一本',
+    ['画册', ['huà', 'cè'], '“画”下方的框最后写，“册”的长横贯穿左右。'], '。'),
+  choice('words', 1, 'w-trunk', 'polyphone', '操场边，榕树的枝干上挂着一条刚洗过的队旗。风一吹，队旗晃动起来，很快就干了。“干、晃、干”依次怎么读？',
+    ['gàn、huàng、gān', 'gān、huǎng、gàn', 'gàn、huǎng、gān'], 0,
+    '枝干是树的主干和树枝，读 gàn。来回摆动读 huàng，晃眼才读 huǎng。水分没了读 gān。'),
+  choice('words', 2, 'w-fallen', 'polyphone', '画落叶时，我用红黄两种颜料调出了橙色，却把一片树叶落在画室里了。“落、调、落”依次怎么读？',
+    ['là、diào、luò', 'luò、tiáo、là', 'luò、diào、lào'], 1,
+    '从树上掉下来的叶子叫落叶，读 luò。调配颜色读 tiáo。把东西忘在某处读 là。'),
+  choice('words', 8, 'w-volunteer', 'polyphone', '深圳读书月，我兴奋地接过送书的重担。妈妈担心我拿不动。“兴、担、担”依次读什么？',
+    ['xìng、dàn、dān', 'xīng、dān、dàn', 'xīng、dàn、dān'], 2,
+    '“兴奋”读 xīng fèn，“高兴”的“兴”才读 xìng。重担指重大的任务，读 dàn。担心是放心不下，读 dān。'),
+
   choice('words', 1, 'w-back', 'polyphone', '小南背着书包，边走边背古诗。两个“背”依次读什么？',
     ['bèi、bēi', 'bēi、bèi', 'bèi、bèi'], 1, '把书包放在背上用肩膀驮着，读 bēi。凭记忆念出诗句，读 bèi。'),
   choice('words', 2, 'w-form', 'character-form', '给秋游照片配文字，哪一组词可以直接使用？',
@@ -101,6 +129,25 @@ export const WORD_QUESTIONS: Question[] = [
     ['眨眼、眼眶、耳闻目睹', '怒目圆睁、目瞪口呆、争分夺秒', '眼眶、迅速、眨眼'], 0, '眨、眼、眶、睹都有目字旁。“秒”是禾木旁，“迅速”两个字都有走之。'),
   choice('words', 8, 'w-time', 'synonym', '读书会开始前，大家（　）来到书屋。小雨（　）讲了三个故事，喝口水后，又（　）讲第四个。依次选词。',
     ['连续、陆续、继续', '继续、连续、陆续', '陆续、连续、继续'], 2, '大家先后到达，用“陆续”。三个故事中间没停，用“连续”。喝完水接着讲，用“继续”。'),
+
+  fill(1, 'w-school', 'similar-characters', '校园广播站征集词语。每组两个字各用一次。',
+    [['（扬、杨）飘', '扬', ''], ['', '杨', '树'], ['（壮、状）粗', '壮', ''], ['形', '状', '']],
+    '旗子飘扬用提手旁，杨树用木字旁。粗壮的“壮”右边是“士”，形状的“状”右边是“犬”。'),
+  choice('words', 3, 'w-secure', 'synonym', '暴风雨来了，小猫在老屋里安心地睡着了。哪一组词依次是“安心”的近义词和反义词？',
+    ['放心、担心', '小心、细心', '担心、放心'], 0,
+    '小猫有了避雨的地方，心里踏实。“放心”也表示没有顾虑，“担心”则表示心里不安。'),
+  fill(3, 'w-sprout', 'similar-characters', '龙华小花园要给新芽挂牌。选“板、版、准、谁”各填一处。',
+    [['木', '板', '做牌子'], ['画第二', '版', '草图'], ['', '准', '备材料'], ['', '谁', '来写字？']],
+    '木板用木字旁，版本的“版”左边是“片”。准备的“准”左边是两点水，问人用言字旁的“谁”。'),
+  choice('words', 5, 'w-field', 'character-form', '深圳湾的观察记录中，哪一句没有错别字？',
+    ['草地上，一只翠鸟静悄悄地等着捕渔。', '翠鸟抖了抖翠绿的羽毛。', '岸边的蒲公英慢慢合笼了花瓣。'], 1,
+    '捕鱼时捉的是“鱼”。花瓣向中间靠拢，要写提手旁的“拢”。“渔”常见于“渔民”，“笼”可组词“鸟笼”。'),
+  choice('words', 6, 'w-flock', 'single', '深圳湾观鸟记录里，哪一句用“成群结队”最合适？',
+    ['一只白鹭成群结队地站在浅水里。', '海面成群结队地闪着光。', '候鸟成群结队地飞向海湾。'], 2,
+    '“成群结队”指许多人或动物聚成一群群、一队队。单独一只白鹭和海面上的光都不合适。'),
+  fill(7, 'w-ant', 'idiom', '读仙湖观察日记，照括号里的意思补全四字词语。',
+    [['秋高', '气爽', '（天空高远，空气清爽），'], ['花儿千姿', '百态', '（姿态多种多样）。'], ['蚂蚁排着队搬家，井然', '有序', '（很有条理）。']],
+    '“爽”中间有四个小叉，“态”下面有“心”，“序”表示次序，广字头里面是“予”。'),
 
   fill(1, 'w-body', 'idiom', '补出表示身体部位的字，让四个成语都能表现人物的动作或样子。',
     [['摇', '头', '晃脑'], ['披头散', '发', ''], ['张', '牙', '舞爪'], ['面红', '耳', '赤']],

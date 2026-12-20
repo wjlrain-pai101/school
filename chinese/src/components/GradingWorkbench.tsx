@@ -3,7 +3,9 @@ import { ArrowLeft, CheckCheck, PenLine, Trophy } from 'lucide-react'
 import type { AppProgressState, DailySessionRecord, QuestionAttempt } from '../types/review'
 import { red, sheetWidth } from '../utils/ink'
 import { response } from '../utils/response'
-import { clock, grades, prompt, questionFor, references, sessionTitle, summarize, types } from '../utils/session'
+import { clock, grades, prompt, questionFor, references, sessionTitle, sessionTopic, summarize, types } from '../utils/session'
+import { getQuestionCategory } from '../utils/category'
+import { CategoryBadge, Track } from './Track'
 import { Dialog } from './Dialog'
 import { InkPad, Tools, usePen } from './handwriting/InkPad'
 import { PaperActions } from './PaperActions'
@@ -52,14 +54,16 @@ export function GradingWorkbench({ session: s, penOnly, togglePen, update, back,
       {!locked && <label><input type="checkbox" checked={penOnly} onChange={togglePen}/>仅手写笔</label>}
     </header>
     <div className="row spread wrap">
-      <h3>{sessionTitle(s)}</h3>
+      <div className="row wrap"><Track session={s}/><h3>{sessionTopic(s)}</h3></div>
       {locked ? <PaperActions session={s}/> : <small>选择题已自动批改 · 阅读小题请综合评定</small>}
     </div>
     {s.attempts.map((a, i) => {
       const q = questionFor(a)
       const change = (patch: Partial<QuestionAttempt>) => update(i, patch)
       return <section className="card question stack" key={q.id} data-status={a.status}>
-        <div className="row spread wrap"><h2>{i+1} · {types[q.type]}</h2>
+        <div className="row spread wrap">
+          <div className="row wrap"><h2>{i+1} · {types[q.type]}</h2><CategoryBadge category={getQuestionCategory(q)}/>
+            {a.isReviewItem && <span className="badge reading">回炉错题</span>}</div>
           <strong className={a.status}>{a.autoGraded && '自动判分　'}{grades[a.status]}</strong></div>
         <p className="prompt">{prompt(q)}</p>
         {q.type === 'reading-group' && <details><summary>展开原文</summary>{q.paragraphs.map(p => <p key={p}>{p}</p>)}</details>}

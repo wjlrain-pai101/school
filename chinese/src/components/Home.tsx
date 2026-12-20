@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, BookMarked, BookOpenText, CalendarDays, ChartNoAxesColumn, Check, ChevronLeft,
-  ChevronRight, Clock3, Download, FilePenLine, GraduationCap, House, NotebookTabs, RotateCcw, Settings2, Trash2, Upload,
+  ChevronRight, Clock3, Download, FilePenLine, GraduationCap, House, Layers, NotebookTabs,
+  RotateCcw, Settings2, Shuffle, Target, Trash2, Upload,
 } from 'lucide-react'
-import { ALL_QUESTIONS, UNITS } from '../data'
-import type { AppProgressState, DailySessionRecord, Question, UnitId } from '../types/review'
-import { buildUnitPracticePlan, computeMasteryStats } from '../utils/scheduler'
-import { createSession, dailyPlan, dailyTitle, prompt, questionFor, sessionTitle, themeFor, trackNames, types } from '../utils/session'
+import { ALL_QUESTIONS, DAILY_PLAN, UNITS, type UnitMeta } from '../data'
+import type { AppProgressState, DailySessionPlan, DailySessionRecord, PracticeCategory, Question } from '../types/review'
+import { buildUnitPracticePlan, computeMasteryStats, minutesOf } from '../utils/scheduler'
+import { createSession, dailyPlan, dailyTitle, draftPlan, prompt, questionFor, sessionTitle, startDaily, themeFor, types } from '../utils/session'
 import { clearAllData, exportBackupJson, importBackupJson } from '../utils/storage'
 import { parseBackup } from '../utils/backup'
 import { SceneIllustration } from './illustrations/IllustrationView'
-import { Track, trackIcons } from './Track'
+import { categories, categoryNames, getQuestionCategory } from '../utils/category'
+import { CategoryBadge, categoryIcons } from './Track'
 import { ParentGate } from './PaperActions'
 
 const tabs = [
@@ -32,15 +34,78 @@ function Mastery({ stats, more }: { stats: Stats; more?: () => void }) {
     <div className="row spread"><h2><ChartNoAxesColumn/>掌握度</h2>
       {more && <button className="quiet" onClick={more}>查看数据<ChevronRight/></button>}</div>
     <div className="metrics">
-      {(['words', 'sentences', 'reading'] as const).map(t => {
-        const Icon = trackIcons[t]
-        const s = stats.byTrack[t]
+      {categories.map(t => {
+        const Icon = categoryIcons[t]
+        const s = stats.byCategory[t]
         return <div key={t} className={'row ' + t}>
-          <Icon/><strong>{trackNames[t]}</strong>
-          <progress aria-label={trackNames[t] + '掌握度'} value={s.percent} max={100}/>
+          <Icon/><strong>{categoryNames[t]}</strong>
+          <progress aria-label={categoryNames[t] + '掌握度'} value={s.percent} max={100}/>
           <b>{s.percent}%</b>
         </div>
       })}
+    </div>
+  </section>
+}
+
+function Summary({ plan }: { plan: DailySessionPlan }) {
+  return <div className="row summary">
+    <span><FilePenLine/>{plan.items.length} 道题</span>
+    <span><Clock3/>约 {plan.estimatedMinutes} 分钟</span>
+    <span><RotateCcw/>回炉 {plan.items.filter(i => i.isReviewItem).length} 题</span>
+  </div>
+}
+
+function Specialty({ progress, sessions, open, stats }: Pick<HomeProps, 'progress' | 'sessions' | 'open'> & { stats: Stats }) {
+  const [category, choose] = useState<PracticeCategory>('pinyin')
+  const [seeds, setSeeds] = useState<Partial<Record<PracticeCategory, number>>>({})
+  const day = progress.currentDay
+  const options = useMemo(() => categories.map(c => {
+    const draft = seeds[c] ? undefined : sessions.find(s => s.kind === 'daily' && s.mode === c &&
+      s.dayNumber === day && s.completedAt === undefined)
+    const plan = draft ? draftPlan(draft) : dailyPlan(day, progress, c, seeds[c])
+    return { category: c, draft, plan }
+  }), [day, progress, sessions, seeds])
+  const { draft, plan } = options.find(o => o.category === category)!
+  const unitIds = [...new Set(plan.items.map(i => i.question.unit))].sort()
+  const kinds = [...new Set(plan.items.map(({ question: q }) =>
+    q.type === 'choice' && q.subType === 'polyphone' ? '多音字辨读' : types[q.type]))]
+
+  function shuffle() {
+    let seed = (seeds[category] ?? 0) + 1
+    // 续做的卷子可能本身就是上次换过的组合。题量有限时跳过相同组合。
+    const ids = new Set(plan.items.map(i => i.question.id))
+    const poolSize = ALL_QUESTIONS.filter(q => getQuestionCategory(q) === category).length
+    for (let i = 0; i < poolSize; i++, seed++) {
+      const next = dailyPlan(day, progress, category, seed)
+      if (next.items.length !== ids.size || next.items.some(i => !ids.has(i.question.id))) break
+    }
+    setSeeds({ ...seeds, [category]: seed })
+  }
+
+  return <section className="specialty">
+    <div className="category-cards" role="group" aria-label="选择专项">
+      {options.map(({ category: c, plan: p }) => {
+        const Icon = categoryIcons[c]
+        return <button className={c} key={c} aria-pressed={category === c}
+          aria-label={categoryNames[c] + '专项'} onClick={() => choose(c)}>
+          <strong className="row"><Icon/>{categoryNames[c]}{category === c && <Check/>}</strong>
+          <span>掌握度 {stats.byCategory[c].percent}%</span>
+          <small>{p.items.length} 题 · 10–15 分钟</small>
+        </button>
+      })}
+    </div>
+    <div className={'card specialty-plan ' + category} aria-live="polite">
+      <div>
+        <h2>第 {day} 天 · {categoryNames[category]}专项</h2>
+        <p>{kinds.join(' · ')}</p>
+        <p>第 {unitIds.join('、')} 单元</p>
+        <Summary plan={plan}/>
+      </div>
+      <div className="row wrap">
+        <button className="secondary" onClick={shuffle}><Shuffle/>换一组题</button>
+        <button className="primary" onClick={() => open(draft ?? startDaily(plan))}>
+          {draft ? '继续今日专项练习' : '开始今日专项练习'}<ArrowRight/></button>
+      </div>
     </div>
   </section>
 }
@@ -50,80 +115,107 @@ function Today({ progress, sessions, open, stats, more }: Pick<HomeProps, 'progr
 }) {
   const today = progress.currentDay
   const [day, select] = useState(today)
+  const [special, switchMode] = useState(false)
   const start = Math.floor((day-1) / 7) * 7 + 1
   const first = Math.floor((today-1) / 21) * 21 + 1
   const theme = themeFor(day)
-  const plan = useMemo(() => dailyPlan(day, progress), [day, progress])
-  const record = sessions.find(s => s.kind === 'daily' && s.dayNumber === day)
-  const draft = record && record.completedAt === undefined ? record : undefined
-  const reviewed = sessions.filter(s => s.kind === 'daily' && s.completedAt && s.dayNumber >= first).length
-  const isToday = day === today
-  const begin = () => open(draft ?? createSession(isToday ? 'daily' : 'unit', day, plan.items, plan.track))
-  const minutes = draft ? draft.attempts.reduce((sum, a) => sum + questionFor(a).estimatedMinutes, 0) : plan.estimatedMinutes
+  const draft = sessions.find(s => s.kind === 'daily' && s.mode === 'comprehensive' && s.dayNumber === today
+    && (s.planDay ?? today) === day && s.completedAt === undefined)
+  const plan = useMemo(() => draft ? draftPlan(draft) :
+    dailyPlan(today, progress, 'comprehensive', 0, day), [today, day, progress, draft])
+  const adjusted = DAILY_PLAN[theme.dayNumber - 1]!.questionIds.some(id => !plan.items.some(i => i.question.id === id))
+  const completed = new Set(sessions.filter(s => s.kind === 'daily' && s.completedAt !== undefined &&
+    s.dayNumber >= first && s.dayNumber < first + 21).map(s => s.dayNumber))
+  function pick(n: number) {
+    select(n)
+    switchMode(false)
+  }
+
   return <>
-    <div className="page-heading row spread">
+    <div className="page-heading today-heading">
       <div className="row"><h1>今日复习</h1><span>2026 秋 · 三年级上册</span></div>
+      <div className="mode-switch" role="group" aria-label="练习模式">
+        <button aria-pressed={!special} onClick={() => switchMode(false)}><Layers/>综合练习</button>
+        <button aria-pressed={special} onClick={() => { select(today); switchMode(true) }}><Target/>专项练习</button>
+      </div>
       <small className="row"><CalendarDays/>{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</small>
     </div>
-    <section className="hero">
-      <SceneIllustration className="landscape" id={theme.illustrationId}/>
-      <div className="intro">
-        <div className="row eyebrow"><Track track={theme.track}/>第 {day} 天<span/></div>
-        <h2 className="font-kaiti">{dailyTitle(day).replace(/^第 \d+ 天 · /, '')}</h2>
-        <p>{theme.focus}</p>
-        <div className="row summary"><span><FilePenLine/>{draft?.attempts.length ?? plan.items.length} 道题</span>
-          <span><Clock3/>约 {minutes} 分钟</span></div>
-        <div className="row wrap"><button className="primary" onClick={begin}>
-          {draft ? '继续今日练习' : isToday ? '开始今日练习' : '自选练习'}<ArrowRight/></button>
-          {!isToday && <button className="quiet" onClick={() => select(today)}>回到今天</button>}
+    {special ? <Specialty {...{ progress, sessions, open, stats }}/> :
+      <section className="hero">
+        <SceneIllustration className="landscape" id={theme.illustrationId}/>
+        <div className="intro">
+          <div className="row eyebrow">第 {day} 天 · {day === today ? '今日推荐' : '自选课表'}<span/></div>
+          <h2 className="font-kaiti">{dailyTitle(day).replace(/^第 \d+ 天 · /, '')}</h2>
+          <p>{adjusted ? '已根据错题复习进度调整题目。今天也来练一练这四项吧！' : theme.focus}</p>
+          <div className="row counts">{categories.map(c => <CategoryBadge key={c} category={c}
+            count={plan.items.filter(i => getQuestionCategory(i.question) === c).length}/>)}</div>
+          <Summary plan={plan}/>
+          <div className="row wrap"><button className="primary" onClick={() => open(draft ?? startDaily(plan, day))}>
+            {draft ? '继续今日综合练习' : day === today ? '开始今日综合练习' : '用这组题完成今日打卡'}<ArrowRight/></button>
+            {day !== today && <button className="quiet" onClick={() => select(today)}>回到今天</button>}
+          </div>
         </div>
-      </div>
-    </section>
+      </section>}
     <div className="dashboard">
       <section className="card calendar">
         <div className="row spread">
           <h2><CalendarDays/>21 天复习计划</h2>
           <div className="row pages">
-            <button className="icon" aria-label="上一周" disabled={start <= first} onClick={() => select(day-7)}><ChevronLeft/></button>
+            <button className="icon" aria-label="上一周" disabled={start <= first} onClick={() => pick(day-7)}><ChevronLeft/></button>
             <span>第 {(start-first)/7+1} 周</span>
-            <button className="icon" aria-label="下一周" disabled={start >= first+14} onClick={() => select(day+7)}><ChevronRight/></button>
+            <button className="icon" aria-label="下一周" disabled={start >= first+14} onClick={() => pick(day+7)}><ChevronRight/></button>
           </div>
         </div>
         <div className="week">{Array.from({ length: 7 }, (_, i) => {
-          const n = i + start, track = themeFor(n).track
-          const Icon = sessions.some(s => s.kind === 'daily' && s.completedAt && s.dayNumber === n) ? Check : trackIcons[track]
-          return <button key={n} className={track} aria-pressed={n === day} aria-label={'第' + n + '天 ' + trackNames[track]}
-            onClick={() => select(n)}><strong>{n === today ? '今天' : n}</strong><Icon/><span>{trackNames[track]}</span></button>
+          const n = i + start
+          const Icon = completed.has(n) ? Check : Layers
+          const label = themeFor(n).shortTitle
+          return <button key={n} className="mixed" aria-pressed={n === day}
+            aria-label={'第' + n + '天 ' + label + (completed.has(n) ? ' 已完成' : '')}
+            onClick={() => pick(n)}><strong>{n === today ? '今天' : n}</strong><Icon/><span>{label}</span></button>
         })}</div>
-        <div className="row calendar-foot"><span>已完成 <b>{reviewed}</b> / 21 天</span>
-          <progress aria-label="本轮复习进度" max={21} value={reviewed}/></div>
+        <div className="row calendar-foot"><span>已完成 <b>{completed.size}</b> / 21 天</span>
+          <progress aria-label="本轮复习进度" max={21} value={completed.size}/></div>
       </section>
       <Mastery stats={stats} more={more}/>
     </div>
-    <Records sessions={sessions.filter(s => s.completedAt === undefined && (s.kind !== 'daily' || s.dayNumber !== today))} open={open} title="继续未完成的练习"/>
+    <Records sessions={sessions.filter(s => s.completedAt === undefined)} open={open} title="继续未完成的练习"/>
   </>
 }
 
-function Units({ stats, practice }: { stats: Stats; practice: (questions: Question[]) => void }) {
-  const [choices, setChoices] = useState<Partial<Record<UnitId, Question['type'] | ''>>>({})
-  return <div className="units">{UNITS.map(u => {
-    const all = buildUnitPracticePlan(ALL_QUESTIONS, u.id)
-    const type = choices[u.id] || undefined
-    const selected = buildUnitPracticePlan(all, u.id, type)
-    return <section key={u.id} className="card stack">
-      <div className="row spread"><h2 className="font-kaiti">第 {u.id} 单元 · {u.theme}</h2><small>掌握 {stats.byUnit[u.id].percent}%</small></div>
-      <p>{u.lessons.join('　')}</p>
-      <div className="tip">{u.elements.join(' · ')}</div>
-      <div className="row wrap">
-        <select aria-label={'第' + u.id + '单元题型'} value={type ?? ''}
-          onChange={e => setChoices({ ...choices, [u.id]: e.target.value })}>
-          <option value="">全部题型</option>
-          {[...new Set(all.map(q => q.type))].map(t => <option key={t} value={t}>{types[t]}</option>)}
-        </select>
-        <button className="primary" onClick={() => practice(selected)}>开始专项 · {selected.length} 题</button>
-      </div>
-    </section>
-  })}</div>
+function UnitCard({ unit: u, stats, open, day }: {
+  unit: UnitMeta; stats: Stats; open: HomeProps['open']; day: number
+}) {
+  const [category, choose] = useState<PracticeCategory>()
+  const [type, setType] = useState('')
+  const [full, setFull] = useState(false)
+  const pool = buildUnitPracticePlan(ALL_QUESTIONS, u.id, category)
+  const all = pool.filter(q => !type || q.type === type)
+  const minutes = minutesOf(all)
+  const selected = full ? all : buildUnitPracticePlan(all, u.id, category, 'smart')
+  const begin = () => open(createSession('unit', day,
+    selected.map(question => ({ question, isReviewItem: false })), 'mixed', category))
+  return <section className="card stack">
+    <div className="row spread"><h2 className="font-kaiti">第 {u.id} 单元 · {u.theme}</h2><small>掌握 {stats.byUnit[u.id].percent}%</small></div>
+    <p>{u.lessons.join('　')}</p>
+    <div className="tip">{u.elements.join(' · ')}</div>
+    <div className="unit-filters" role="group" aria-label={'第' + u.id + '单元分类'}>
+      {[undefined, ...categories].map(c =>
+        <button key={c ?? 'all'} aria-pressed={category === c}
+          onClick={() => { choose(c); setType(''); setFull(false) }}>{c ? categoryNames[c] : '全部'}</button>)}
+    </div>
+    <div className="row wrap spread">
+      <select aria-label={'第' + u.id + '单元题型'} value={type}
+        onChange={e => { setType(e.target.value); setFull(false) }}>
+        <option value="">全部题型</option>
+        {[...new Set(pool.map(q => q.type))].map(t => <option key={t} value={t}>{types[t]}</option>)}
+      </select>
+      {minutes > 15 && <label><input type="checkbox" checked={full} onChange={() => setFull(!full)}/>
+        全量练习 · {minutes} 分钟</label>}
+    </div>
+    <button className="primary" onClick={begin} disabled={!selected.length}>
+      {minutes > 15 && !full ? '开始精选' : '开始专项'} · {selected.length} 题 · 约 {minutesOf(selected)} 分钟<ArrowRight/></button>
+  </section>
 }
 
 function Records({ sessions, open, title }: Pick<HomeProps, 'sessions' | 'open'> & { title: string }) {
@@ -222,7 +314,8 @@ export function Home(props: HomeProps) {
       {tab !== 0 && <div className="page-heading row spread"><h1>{tabs[tab]!.title}</h1>
         <small>{tab === 1 ? '2026 秋 · 人教统编版' : '第 ' + progress.currentDay + ' 学习日'}</small></div>}
       {tab === 0 && <Today {...props} stats={stats} more={() => setTab(3)}/>}
-      {tab === 1 && <Units stats={stats} practice={practice}/>}
+      {tab === 1 && <div className="units">{UNITS.map(unit =>
+        <UnitCard key={unit.id} unit={unit} stats={stats} open={open} day={progress.currentDay}/>)}</div>}
       {tab === 2 && <>
         <section className="card row wrap spread">
           <div><h2>待巩固 {queue.length} 题 · 今日到期 {stats.dueMistakes} 题</h2>
@@ -233,7 +326,8 @@ export function Home(props: HomeProps) {
         {queue.map(m => {
           const q = questionFor(m)
           return <section className="card stack" key={m.questionId}>
-            <div className="row spread wrap"><h3>第 {m.unit} 单元 · {types[q.type]}</h3>
+            <div className="row spread wrap"><div className="row wrap"><h3>第 {m.unit} 单元 · {types[q.type]}</h3>
+              <CategoryBadge category={getQuestionCategory(q)}/></div>
               <b className="wrong">错 {m.wrongCount} 次 · 间隔 {m.intervalDays} 天 · 第 {m.nextReviewDay} 天复习</b></div>
             <p>{q.type === 'proofread' ? q.originalSentence : prompt(q)}</p>
             <button className="quiet" onClick={() => practice([q], true)}>练这一题<ArrowRight/></button>

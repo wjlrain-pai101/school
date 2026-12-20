@@ -56,6 +56,27 @@ describe.each(['IndexedDB', 'localStorage'])('%s', backend => {
     expect(await loadProgressState()).toEqual(progress)
   })
 
+  it('版本 1 备份兼容无 mode 的旧记录和五种新模式，拒绝非法模式', async () => {
+    const legacy = JSON.stringify({ version: 1, progress, sessions: [session] })
+    expect(legacy).not.toContain('"mode"')
+    await importBackupJson(legacy)
+    expect(await loadSession(session.id)).toEqual(session)
+    for (const mode of ['comprehensive', 'pinyin', 'vocab', 'reading', 'sentence'] as const) {
+      const s = { ...session, id: mode, mode }
+      await saveSession(s)
+      const json = await exportBackupJson()
+      await clearAllData()
+      await importBackupJson(json)
+      expect(await loadSession(mode)).toEqual(s)
+      expect(await loadSession(session.id)).toEqual(session)
+    }
+    for (const mode of ['words', 'mixed', null, 1]) {
+      await expect(importBackupJson(JSON.stringify({ version: 1, progress, sessions: [{ ...session, mode }] })))
+        .rejects.toThrow()
+      expect(await listSessions()).toHaveLength(6)
+    }
+  })
+
   it('首次访问初始化，按 id 覆盖，从新到旧列出记录', async () => {
     expect((await loadProgressState()).currentDay).toBe(1)
     expect(await loadSession('missing')).toBeUndefined()

@@ -5,7 +5,8 @@ import {
   renderIllustrationSvgString, SCENES, SceneIllustration,
 } from '../components/illustrations/SceneIllustration'
 import type { IllustrationId, MistakeItem, Question } from '../types/review'
-import { buildDailySessionPlan, getTrackForDay } from '../utils/scheduler'
+import { categories, getQuestionCategory } from '../utils/category'
+import { buildDailySessionPlan } from '../utils/scheduler'
 import {
   ALL_QUESTIONS, DAILY_PLAN, DAILY_THEMES, READING_QUESTIONS, SENTENCE_QUESTIONS, UNITS, WORD_QUESTIONS,
 } from './index'
@@ -93,12 +94,13 @@ describe('教材范围和题型契约', () => {
     unique(ids)
   })
 
-  it('各单元一篇情境拼写，每词来自本单元，每字一个音节且声调标在正确的元音上', () => {
+  it('各单元都有情境拼写，每词来自本单元，每字一个音节且声调标在正确的元音上', () => {
     const diaries = WORD_QUESTIONS.filter(q => q.type === 'pinyin-write')
-    expect(diaries.map(q => q.unit).sort()).toEqual(unitIds)
+    expect([...new Set(diaries.map(q => q.unit))].sort()).toEqual(unitIds)
+    expect(diaries.filter(q => !q.id.startsWith('w-diary-'))).toHaveLength(3)
     for (const q of diaries) {
       const slots = q.contextSegments.filter(p => p.type === 'slot')
-      expect(slots.length).toBeGreaterThanOrEqual(4)
+      expect(slots.length).toBeGreaterThanOrEqual(q.id.startsWith('w-diary-') ? 4 : 2)
       expect(slots.length).toBeLessThanOrEqual(6)
       unique(slots.map(slot => slot.answer))
       for (const slot of slots) {
@@ -122,13 +124,12 @@ describe('教材范围和题型契约', () => {
     }
     for (const q of groups) {
       expect(q.illustrationId).toBeDefined()
-      expect(q.estimatedMinutes).toBeGreaterThanOrEqual(10)
-      expect(q.estimatedMinutes).toBeLessThanOrEqual(13)
+      expect(q.estimatedMinutes).toBe(q.sourceType === 'in-class' ? 5 : 6)
       checkStrings(q.paragraphs)
-      if (q.sourceType === 'extra-curricular') {
+      if (q.sourceType !== 'in-class') {
         const length = q.paragraphs.join('').match(/\p{Script=Han}/gu)?.length ?? 0
         expect(length).toBeGreaterThanOrEqual(220)
-        expect(length).toBeLessThanOrEqual(380)
+        expect(length).toBeLessThanOrEqual(360)
       }
       expect(q.subQuestions.length).toBeGreaterThanOrEqual(3)
       expect(q.subQuestions.length).toBeLessThanOrEqual(4)
@@ -152,43 +153,61 @@ describe('21 天预设和错题回炉', () => {
     const days = Array.from({ length: 21 }, (_, i) => i + 1)
     expect(DAILY_PLAN.map(p => p.dayNumber)).toEqual(days)
     expect(DAILY_THEMES.map(t => t.dayNumber)).toEqual(days)
+    expect(new Set(DAILY_PLAN.flatMap(p => p.questionIds))).toEqual(new Set(bank.keys()))
     unique(DAILY_THEMES.map(t => t.title))
     for (const t of DAILY_THEMES) {
       expect(t.focus.trim()).not.toBe('')
-      expect(t.track).toBe(getTrackForDay(t.dayNumber))
+      if (t.dayNumber >= 16) expect(t.title).toContain('期末冲刺')
       expect(SCENES[t.illustrationId]).toBeDefined()
     }
   })
 
-  it.each(DAILY_PLAN)('第 $dayNumber 天严格轮换，预设 10–14 分钟，两种调度均在 10–15 分钟内', ({ dayNumber, questionIds }) => {
+  it('所有题目归入唯一类别，八个单元均可独立筛选四类题', () => {
+    const totals = categories.map(c => ALL_QUESTIONS.filter(q => getQuestionCategory(q) === c).length)
+    expect(totals).toEqual([21, 23, 24, 38])
+    for (const id of unitIds) {
+      expect(new Set(ALL_QUESTIONS.filter(q => q.unit === id).map(getQuestionCategory))).toEqual(new Set(categories))
+    }
+    for (const q of ALL_QUESTIONS) {
+      const category = getQuestionCategory(q)
+      if (q.type === 'choice') {
+        expect(category).toBe(q.subType === 'polyphone' ? 'pinyin' :
+          q.track === 'words' ? 'vocab' : q.track === 'reading' ? 'reading' : 'sentence')
+        expect(q.estimatedMinutes).toBeGreaterThanOrEqual(1)
+        expect(q.estimatedMinutes).toBeLessThanOrEqual(1.5)
+      } else {
+        expect(category).toBe(q.type === 'pinyin-write' ? 'pinyin' :
+          q.type === 'word-fill' ? 'vocab' : q.type === 'reading-group' ? 'reading' : 'sentence')
+        if (q.type !== 'reading-group') expect([2, 3]).toContain(q.estimatedMinutes)
+      }
+    }
+  })
+
+  it.each(DAILY_PLAN)('第 $dayNumber 天四类齐全，预设 11–13 分钟，含回炉 10–15 分钟', ({ dayNumber, questionIds }) => {
     unique([...questionIds])
-    const track = getTrackForDay(dayNumber)
-    expect(track).toBe(['words', 'sentences', 'reading'][(dayNumber - 1) % 3])
-    const minutes = questionIds.reduce((sum, id) => {
-      const q = bank.get(id)
-      expect(q?.track, id).toBe(track)
-      return sum + q!.estimatedMinutes
-    }, 0)
-    expect(minutes).toBeGreaterThanOrEqual(10)
-    expect(minutes).toBeLessThanOrEqual(14)
+    const preset = questionIds.map(id => bank.get(id)!)
+    expect(new Set(preset.map(getQuestionCategory))).toEqual(new Set(categories))
+    const minutes = preset.reduce((sum, q) => sum + q.estimatedMinutes, 0)
+    expect(minutes).toBeGreaterThanOrEqual(11)
+    expect(minutes).toBeLessThanOrEqual(13)
     const mistakes = ALL_QUESTIONS.filter(q => q.type === 'choice' && !questionIds.includes(q.id))
       .slice(0, 4).map(q => due(q, dayNumber))
     for (const mistakeQueue of [[], mistakes]) {
       const plan = buildDailySessionPlan({ dayNumber, allQuestions: ALL_QUESTIONS, planTable: DAILY_PLAN, mistakeQueue })
       const ids = plan.items.map(i => i.question.id)
       unique(ids)
-      expect(plan.track).toBe(track)
+      expect(plan.track).toBe('mixed')
+      expect(plan.mode).toBe('comprehensive')
+      expect(new Set(plan.items.map(i => getQuestionCategory(i.question)))).toEqual(new Set(categories))
       expect(plan.estimatedMinutes).toBeGreaterThanOrEqual(10)
       expect(plan.estimatedMinutes).toBeLessThanOrEqual(15)
       expect(plan.estimatedMinutes).toBe(plan.items.reduce((sum, i) => sum + i.question.estimatedMinutes, 0))
-      if (track === 'reading') expect(plan.items.filter(i => i.question.type === 'reading-group')).toHaveLength(1)
       const reviews = plan.items.filter(i => i.isReviewItem)
       if (mistakeQueue.length === 0) {
         expect(reviews).toHaveLength(0)
         expect(ids).toEqual(questionIds)
       } else {
         expect(reviews.length).toBeGreaterThanOrEqual(1)
-        expect(reviews.length).toBeLessThanOrEqual(2)
         expect(reviews.length / ids.length).toBeLessThanOrEqual(.3)
         for (const review of reviews) expect(mistakes.some(m => m.questionId === review.question.id)).toBe(true)
       }
@@ -200,6 +219,7 @@ describe('21 天预设和错题回炉', () => {
       const mistakeQueue = [groups[0]!, bank.get(questionIds[0]!)!, WORD_QUESTIONS[0]!].map(q => due(q, dayNumber))
       const plan = buildDailySessionPlan({ dayNumber, allQuestions: ALL_QUESTIONS, planTable: DAILY_PLAN, mistakeQueue })
       unique(plan.items.map(item => item.question.id))
+      expect(new Set(plan.items.map(i => getQuestionCategory(i.question)))).toEqual(new Set(categories))
       expect(plan.estimatedMinutes).toBeGreaterThanOrEqual(10)
       expect(plan.estimatedMinutes).toBeLessThanOrEqual(15)
     }

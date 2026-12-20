@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, ListChecks, Pause, Play, RotateCw } from 'lucide-react'
 import type { DailySessionRecord, Question, QuestionAttempt } from '../types/review'
-import { answered, clock, questionFor, sessionTitle, types } from '../utils/session'
+import { answered, clock, questionFor, sessionTopic, types } from '../utils/session'
+import { getQuestionCategory, minutesOf } from '../utils/scheduler'
 import { ProofreadPad } from './handwriting/ProofreadPad'
 import { LinesPad, TianziWordPad, type WritingProps } from './handwriting/TianziWordPad'
 import { SceneIllustration } from './illustrations/IllustrationView'
 import { PaperActions, ParentGate } from './PaperActions'
 import { Choices, Reading } from './Reading'
-import { Track } from './Track'
+import { CategoryBadge, Track } from './Track'
 
 function Task({ question: q, ...props }: WritingProps & { question: Question }) {
   switch (q.type) {
@@ -61,8 +62,8 @@ export function PracticeSessionView({ session: s, update, penOnly, togglePen, ba
   return <main className="container session stack">
     <header className="row wrap spread">
       <div className="row wrap"><button className="icon" aria-label="退出练习" onClick={back}><ArrowLeft/></button>
-        <Track track={s.track}/><h1>{sessionTitle(s)}</h1></div>
-      <div className="row timer"><Clock3/>{clock(s.durationMinutes)} <small>/ 建议 10–15 分钟</small>
+        <Track session={s}/><h1>{sessionTopic(s)}</h1></div>
+      <div className="row timer"><Clock3/>{clock(s.durationMinutes)} <small>/ 约 {minutesOf(s.attempts.map(questionFor))} 分钟</small>
         <button className="quiet" onClick={pause}>{paused ? <><Play/>继续</> : <><Pause/>暂停</>}</button>
       </div>
     </header>
@@ -81,6 +82,7 @@ export function PracticeSessionView({ session: s, update, penOnly, togglePen, ba
     <section className="card question stack" key={q.id}>
       <div className="row wrap spread question-title">
         <div className="row wrap"><b className={q.track}>{index + 1} / {s.attempts.length}</b><h2>{types[q.type]}</h2>
+          <CategoryBadge category={getQuestionCategory(q)}/>
           {a.isReviewItem && <span className="badge reading">回炉错题</span>}</div>
         <label><input type="checkbox" checked={penOnly} onChange={togglePen}/>仅手写笔（防误触）</label>
       </div>
