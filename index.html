@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FAF7F0">
+  <title>深圳小学三年级 · 每日复习中心</title>
+  <style>
+    :root {
+      --paper: #FAF7F0; --ink: #1F2937; --red: #C84B31; --jade: #1E6F5C;
+      --song: "Songti SC", STSong, SimSun, "Noto Serif CJK SC", serif;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      color: var(--ink); background: var(--paper);
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: auto; width: min(1120px, 89%); padding-bottom: 24px;
+      background: radial-gradient(ellipse at 75% 10%, #fffefa77, transparent 65%);
+    }
+    body::after {
+      content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .052;
+      background: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.83' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23p)' opacity='.96' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+    }
+    header, .brand, .term, .term span, .action, footer { display: flex; align-items: center }
+    header { justify-content: space-between; height: 88px; border-bottom: 1px solid #ded9cc }
+    .brand { font: 700 24px var(--song); letter-spacing: .06em; gap: 12px }
+    .brand svg { width: 42px; color: var(--red) }
+    .term { color: #57635c; font-size: 15px; gap: 20px }
+    .term span { gap: 7px }
+    .term span + span { padding-left: 20px; border-left: 1px solid #ccc7b9 }
+    .icon { flex: none; width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+    .hero { min-height: clamp(244px, 23vw, 302px); display: grid; align-content: center; position: relative }
+    h1, h2, p { margin: 0 }
+    h1 {
+      display: flex; gap: .3em; align-items: center; margin-bottom: 16px;
+      font: 700 clamp(46px, 5vw, 68px)/1.2 KaiTi, STKaiti, "Kaiti SC", var(--song);
+      letter-spacing: .07em; color: #202f30;
+    }
+    h1 span {
+      writing-mode: vertical-rl; color: var(--red); border: 2px solid; border-radius: 5px 3px 5px 4px;
+      font: 700 .29em/1.2 KaiTi, STKaiti, serif; letter-spacing: .08em; padding: .14em .04em .08em;
+      transform: rotate(4deg);
+    }
+    .hero p { color: #58605d; font-size: clamp(16px, 1.45vw, 19px); letter-spacing: .05em; padding-left: 4px }
+    .bay { width: 64%; position: absolute; right: -1%; top: 50%; transform: translateY(-50%); z-index: -1 }
+    nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2vw, 28px) }
+    a {
+      color: inherit; text-decoration: none; border-radius: 18px; overflow: hidden;
+      display: flex; flex-direction: column; background: #fffef9; border: 1px solid #e2ded3;
+      box-shadow: 0 5px 2px -3px #5144280a, 0 10px 24px #725d390a;
+      transition: transform .2s, box-shadow .2s;
+      --pad: clamp(20px, 2.2vw, 30px);
+    }
+    .chinese { --accent: var(--red); --wash: #f9e5d4; --edge: #e5bba9 }
+    .chinese .grade { color: #aa3c26 }
+    .chinese .description span { white-space: nowrap }
+    .math { --accent: var(--jade); --wash: #dfeee4; --edge: #b6d4c7 }
+    .english { --accent: #38658c; --wash: #e1ecf5; --edge: #bfd2e1 }
+    a:focus-visible { outline: 3px solid var(--accent); outline-offset: 5px }
+    @media (hover: hover) {
+      a:hover { transform: translateY(-5px); box-shadow: 0 14px 30px #493c2215; border-color: var(--edge) }
+      .chinese:hover .action { background: #af3e27 }
+    }
+    .cover {
+      background: linear-gradient(120deg, #ffffff40, transparent), var(--wash); color: var(--accent);
+      position: relative; display: grid; align-content: center; gap: 8px; padding-left: var(--pad);
+      height: clamp(122px, 12vw, 158px); overflow: hidden; isolation: isolate;
+    }
+    h2 { font: 700 clamp(32px, 3.25vw, 44px)/1.15 var(--song); letter-spacing: .08em }
+    .grade { font-size: 15px; letter-spacing: .05em; font-weight: 500 }
+    .cover svg { position: absolute; z-index: -1; width: 60%; max-height: 98%; right: 1%; top: 50%; transform: translateY(-50%) }
+    .info { padding: 24px var(--pad) var(--pad); display: flex; flex-direction: column; flex: 1 }
+    .edition { font-size: clamp(17px, 1.5vw, 20px); font-weight: 700; line-height: 1.55 }
+    .description { margin: 11px 0 24px; color: #606761; font-size: 15px; line-height: 1.9; text-wrap: pretty }
+    .action {
+      margin-top: auto; height: 48px; justify-content: center; gap: 9px; font-size: 16px;
+      border: 1px solid var(--edge); border-radius: 10px; color: var(--accent); letter-spacing: .05em;
+    }
+    .chinese .action { border-color: var(--accent); background: var(--accent); color: white; font-weight: 600 }
+    footer { justify-content: center; color: #77817b; margin: 44px 0 10px; gap: 13px; font-size: 14px }
+    footer::before, footer::after { content: ""; height: 1px; background: #dcd8cc; width: 64px }
+    @media (max-width: 970px) {
+      body { width: 93% }
+      .bay { width: 58% }
+      .description { font-size: 14px }
+      .grade { font-size: 14px }
+      .cover svg { width: 56% }
+      .info { padding-top: 18px }
+      a { --pad: 16px }
+    }
+    @media (max-width: 760px) {
+      body { width: min(92%, 560px) }
+      header { height: 68px }
+      .brand { font-size: 19px; gap: 8px; letter-spacing: .01em }
+      .brand svg { width: 34px }
+      .term { font-size: 13px }
+      .term span:first-child { display: none }
+      .term span + span { padding: 0; border: none }
+      .hero { min-height: 0; padding: 34px 0 16px }
+      .bay { position: relative; top: auto; transform: none; width: 100%; margin: 0 0 -4px; right: 0 }
+      h1 { font-size: clamp(36px, 9.5vw, 44px); margin-bottom: 9px }
+      .hero p { font-size: 14px; letter-spacing: .02em; padding: 0 }
+      nav { grid-template-columns: 1fr; gap: 20px }
+      a { --pad: 21px }
+      .cover { height: 113px; gap: 5px }
+      .cover svg { width: 56%; max-width: 185px; right: 4% }
+      .description { margin: 6px 0 16px; font-size: 15px; line-height: 1.75 }
+      footer { margin-top: 26px; font-size: 13px }
+      footer::before, footer::after { width: 24px }
+    }
+    @media (prefers-reduced-motion: reduce) { a { transition: none } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 44 44" aria-hidden="true">
+        <rect width="44" height="44" rx="11" fill="currentColor"/>
+        <g fill="none" stroke="#fffaf1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 16Q17 12 8 12v18q8 0 14 4 6-4 14-4V12q-9 0-14 4v18"/>
+          <path d="M13 18l4 1m-4 5 4 1m10-6 4-1m-4 7 4-1"/>
+        </g>
+      </svg>
+      每日复习中心
+    </div>
+    <div class="term">
+      <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>深圳 · 三年级</span>
+      <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/></svg>2026 秋季学期</span>
+    </div>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>温故而知新<span aria-hidden="true">日课</span></h1>
+      <p>选择一门学科，开始今天的复习吧。</p>
+      <svg class="bay" viewBox="0 0 720 288" aria-hidden="true">
+        <defs>
+          <linearGradient id="mist" x2="0" y2="1">
+            <stop stop-color="#93b5a9"/><stop offset="1" stop-color="#e3e8da"/>
+          </linearGradient>
+          <linearGradient id="water" x2="0" y2="1">
+            <stop stop-color="#aecfc4"/><stop offset="1" stop-color="#eef2e8" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="fade">
+            <stop stop-color="white" stop-opacity="0"/><stop offset=".22" stop-color="white"/>
+            <stop offset=".92" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+          </linearGradient>
+          <mask id="coast"><path fill="url(#fade)" d="M0 0h720v288H0z"/></mask>
+        </defs>
+        <g mask="url(#coast)">
+          <circle cx="460" cy="86" r="46" fill="#ed9370"/>
+          <path fill="#faf7f0" opacity=".7" d="M399 77h41l-5 3h-51zm87 12h87v3h-96zm-59 17h118v6H415z"/>
+          <path fill="url(#mist)" opacity=".65" d="M0 162l65-11 17 3 55-23 32 5 72-28 41 8 34-11 19 4 22-8 45 17 56-3 31 4 62-34 11-2 24-14 29 20 28-4 38 16 39-24v118H0z"/>
+          <path fill="url(#mist)" d="M0 188l92-30 51 2 49-23 14 3 32-13 22 8 23-5 64 23 26-4 38 1 23-20 38 9 65-25 15 5 39-18 21 4 29-10 79 47v49H0z"/>
+          <g fill="#729d94" opacity=".78">
+            <path d="M215 184v-30h15v-12h10v4h12v-24h15v31h9v-16h10v-13h9v-11h14v35h12v-22h7v-9h10v-10h23v26h16v13h8v-38h10v14h8v-7h10v28h8v-11h20v-8h12v24h6v-17h14v-17h15v24h8v-11h23v-16h9v-9h16v26h17v-10h12v-6h16v18h15v55z"/>
+            <path d="M374 143l3-52 8-4v56m107 1V93l14-5v56"/>
+          </g>
+          <g fill="#42786f">
+            <path d="M318 177l6-77 8-54 7 54 6 77zm-34 0v-45l16-5v50zm68 0v-49h12v49zm64 0v-32h17v32zm33 0v-21h9v21zm70 0q-4-33 2-55l6-17q16 32 11 72z"/>
+            <path d="M332 47V24m194 85 1-10" stroke="#42786f" stroke-width="1.4"/>
+          </g>
+          <path d="M332 60v97m-6-46-3 43m13-51 5 55m-49-25v33m69-36v16m165-36q-4 25 8 47" fill="none" stroke="#d5e2d5" stroke-width="1.6"/>
+          <path fill="#5d9485" d="M0 196v-37l94-2 51-6 22 6 15-2 30 10 34-9 27 3 16-3 10 6 38-1 20 4 14-6 42 8 43-5 50-1 12-5 16-1 16-6 45 3 125-7v46z"/>
+          <path fill="url(#water)" d="M0 183h720v103H0z"/>
+          <path d="M79 198h251m45-8h134m-376 18h254m55-4h113m-316 20h84m65-8h28m-137 18h112m-77 8h83m84-12h65m-28-14h122" stroke="#fffdf4" stroke-width="2" opacity=".85"/>
+          <path d="M3 207Q181 164 452 173" fill="none" stroke="#fcf9ef" stroke-width="9"/>
+          <path d="M3 208Q181 165 452 174m-307 10v20m54-24v15m46-19v13m41-15v12m37-12v10m35-11v10m34-10v9" fill="none" stroke="#548278" stroke-width="3"/>
+          <path d="M124 184q49-5 82-59 24 45 91 47m-122 5 32-52 29 48m-46 3 17-51 13 49" stroke="#fffdf5" stroke-width="2" fill="none"/>
+          <path d="M205 118v77" stroke="#42786f" stroke-width="5"/>
+          <path fill="#367665" d="M508 182q33-5 49-18t28-11q16-16 42-15 29-21 47-18l46-3v85z"/>
+          <path fill="#245e55" d="M720 145q-47-5-74 18-25-6-50 12l-52 13-43 4 100 8-24 6 143 19z"/>
+          <path fill="#fffdf6" d="M414 176l-2 43-31-1q22-16 33-42m5 11 13 31h-15z"/>
+          <path fill="#ae4d35" d="M375 221h63l-10 6h-45zm42-34 15 31h-15z"/>
+          <path stroke="#799f91" d="M361 230h82m-50 5h49m-44 5h16m139-44h60m-28 16h65m-485-1h52m89-9h81" opacity=".7"/>
+          <path d="M211 79q10-2 16 6 2-8 13-11m-62 26q6-1 10 4 2-6 8-7m-42-22q6 0 9 5 2-6 9-7m416-26q7 0 10 5 3-7 11-8" fill="none" stroke="#31534d" stroke-width="2.6" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+    <nav aria-label="选择复习学科">
+      <a class="chinese" href="./chinese/">
+        <div class="cover">
+          <h2>语文</h2>
+          <p class="grade">三年级上册</p>
+          <svg viewBox="0 0 210 150" aria-hidden="true">
+            <circle cx="98" cy="76" r="65" fill="#fff7e9" opacity=".65"/>
+            <g stroke-linejoin="round" stroke-linecap="round">
+              <g transform="rotate(-13 89 84)" stroke="#683e30" stroke-width="2">
+                <rect x="42" y="30" width="88" height="101" rx="4" fill="#b98a64" opacity=".25" stroke="none"/>
+                <rect x="39" y="24" width="86" height="102" rx="3" fill="#365867"/>
+                <rect x="41" y="24" width="81" height="98" rx="2" fill="#fff6db"/>
+                <path d="M46 118h71" stroke="#d7b691"/>
+                <rect x="39" y="19" width="86" height="95" rx="3" fill="#40697a"/>
+                <path d="M53 19v94" fill="none"/>
+                <path d="M39 30h9v75h-9m0-56h9m-9 37h9" stroke="#fff1cb" stroke-width="2.5" fill="none"/>
+                <path d="M95 27h21v51H95z" fill="#fff5d9" stroke-width="1.2"/>
+                <text x="98" y="47" style="font:bold 15px KaiTi,serif" fill="#39312e" stroke="none">语<tspan x="98" dy="19">文</tspan></text>
+                <path d="M66 118v18l6-5 6 5v-18" fill="#c94c30" stroke="none"/>
+              </g>
+              <path d="M84 129q68-7 42-22-18-10-20 5" stroke="#40332e" fill="none" stroke-width="3"/>
+              <g transform="rotate(37 149 66)" stroke="#593b2f" stroke-width="2">
+                <path d="M145 15q4-21 8 0" fill="none"/>
+                <rect x="143" y="14" width="12" height="86" rx="3" fill="#dd9046"/>
+                <path d="M147 26v52" stroke="#ffe4a7" stroke-width="2.5"/>
+                <path d="M142 84h14v17h-14zM143 16h12v7h-12z" fill="#473833"/>
+                <path d="M144 89h10m-10 6h10" stroke="#edbd70"/>
+                <path d="M143 101q-7 18 5 31-1-8 6-15 5-7 1-16z" fill="#fff4da"/>
+                <path d="M141 114q1 10 7 18-1-8 6-15l2-5-7 4-2-4z" fill="#332c2a"/>
+              </g>
+              <path d="M27 50q-17-3-14-19 12 4 14 19m125 63q4-17 19-17-3 15-19 17" fill="#ca5d36"/>
+              <path d="M158 117q13-7 21 3-9 7-21-3" fill="#df963a"/>
+            </g>
+          </svg>
+        </div>
+        <div class="info">
+          <p class="edition">2026秋统编新教材</p>
+          <p class="description">每日10-15分钟 · 字词/句子/阅读滚动复习 · <span>手写答题与批改</span></p>
+          <span class="action">进入语文<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+        </div>
+      </a>
+      <a class="math" href="./math/">
+        <div class="cover">
+          <h2>数学</h2>
+          <p class="grade">三年级</p>
+          <svg viewBox="0 0 210 150" aria-hidden="true">
+            <circle cx="100" cy="76" r="65" fill="#f7fbef" opacity=".75"/>
+            <g stroke-linejoin="round" stroke-linecap="round">
+              <circle cx="102" cy="78" r="51" fill="none" stroke="#63968a" stroke-width="1.8" stroke-dasharray="4 6"/>
+              <g transform="rotate(-14 101 81)" stroke="#28594f" stroke-width="2.2">
+                <path fill="#669c86" opacity=".3" stroke="none" d="M57 16v113h127z"/>
+                <path fill="#69afa0" fill-rule="evenodd" d="M51 9v114h127zM74 59v42h47z"/>
+                <path fill="#a0d5c1" fill-rule="evenodd" d="M51 9v109h127zM74 55v42h47z"/>
+                <path d="M51 37h9m-9 9h5m-5 9h9m-9 9h5m-5 9h9m-9 9h5m-5 9h9m-9 9h5m11 18v-8m9 8v-5m9 5v-8m9 8v-5m9 5v-8m9 8v-5m9 5v-8m9 8v-5m9 5v-8m9 8v-5" stroke-width="1.7"/>
+              </g>
+              <g transform="rotate(39 121 69)" stroke="#65482f" stroke-width="2">
+                <rect x="111" y="7" width="20" height="106" rx="5" fill="#e08a67"/>
+                <path fill="#f4bd57" d="M111 26h20v84l-10 23-10-23z"/>
+                <path fill="#ffe5b8" d="M111 110l6-4 5 4 5-4 4 4-10 23z"/>
+                <path d="M117 26v79m10-79v79" stroke="#bd7832" stroke-width="1.7"/>
+                <path fill="#fff6d9" d="M111 19h20v7h-20z"/>
+                <path fill="#333e3a" d="M117 125h8l-4 8z"/>
+              </g>
+              <path stroke="#328777" stroke-width="5" d="M86 28h14m-7-7v14m71 17 10 10m-10 0 10-10"/>
+              <path stroke="#cc7340" stroke-width="4" d="M23 67h14m-7-7v.1m0 14v.1"/>
+            </g>
+          </svg>
+        </div>
+        <div class="info">
+          <p class="edition">北师大版</p>
+          <p class="description">数学复习题正在准备中，期待和你一起探索数字与图形。</p>
+          <span class="action"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>即将上线</span>
+        </div>
+      </a>
+      <a class="english" href="./english/">
+        <div class="cover">
+          <h2>英语</h2>
+          <p class="grade">三年级</p>
+          <svg viewBox="0 0 210 150" aria-hidden="true">
+            <circle cx="101" cy="76" r="65" fill="#f3f7fd"/>
+            <g stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M24 86Q1 20 83 38q32 3 19-14-14-13-21 2t52 11" fill="none" stroke="#5989a1" stroke-dasharray="4 6"/>
+              <path d="M119 28l67-17-25 47-13-13-15 10-1-18z" fill="#fffdf1" stroke="#365576"/>
+              <path d="M132 37l54-26-43 30-10 14zm11 4 5 4" fill="#9dc6de" stroke="#365576"/>
+              <g transform="rotate(-11 72 91)" stroke="#73462f">
+                <path d="M39 60l20-10h57v56l-20 11H39z" fill="#c57149"/>
+                <path d="M39 60l20-10h57L96 60z" fill="#ffdf9c"/>
+                <rect x="39" y="60" width="57" height="57" rx="4" fill="#ffedc1"/>
+                <rect x="44" y="65" width="47" height="47" rx="3" fill="none" stroke="#d28944"/>
+                <text x="51" y="104" fill="#c86138" stroke="none" style="font: bold 45px Georgia,serif">A</text>
+              </g>
+              <g transform="rotate(9 132 101)" stroke="#325a78">
+                <path d="M100 79l14-12h52v51l-14 13h-52z" fill="#6394b9"/>
+                <path d="M100 79l14-12h52l-14 12z" fill="#d7edfd"/>
+                <rect x="100" y="79" width="52" height="52" rx="4" fill="#e3f3fa"/>
+                <rect x="105" y="84" width="42" height="42" rx="3" fill="none" stroke="#84b1d0"/>
+                <text x="111" y="120" fill="#3f739e" stroke="none" style="font: bold 41px Georgia,serif">B</text>
+              </g>
+              <path d="M27 27v12m-6-6h12m149 40v12m-6-6h12" stroke="#e4a044" stroke-width="3"/>
+            </g>
+          </svg>
+        </div>
+        <div class="info">
+          <p class="edition">沪教牛津深圳版</p>
+          <p class="description">英语复习题正在准备中，期待和你一起读单词、练对话。</p>
+          <span class="action"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>即将上线</span>
+        </div>
+      </a>
+    </nav>
+  </main>
+  <footer>学习记录仅保存在当前浏览器</footer>
+</body>
+</html>

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+_site/
+.DS_Store
+*.local
+*.log
+*.tsbuildinfo
+.vite/
+.vitest/
+.cache/
+coverage/
+test-results/
+playwright-report/
