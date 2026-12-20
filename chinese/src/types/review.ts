@@ -43,6 +43,7 @@ interface ChoiceFields {
 
 export interface ChoiceQuestion extends QuestionBase, ChoiceFields {
   type: 'choice'
+  skill?: ReadingSkill
   subType:
     | 'single'
     | 'polyphone'
@@ -100,10 +101,19 @@ export interface SentenceWriteQuestion extends QuestionBase, WrittenResponse {
   exampleSentence: string
 }
 
-export type ReadingSubQuestion =
-  | ({ id: string; type: 'choice' } & ChoiceFields)
-  | ({ id: string; type: 'handwrite-short' } & WrittenResponse)
-  | ({ id: string; type: 'highlight-sentence'; paragraphIndex?: number } & WrittenResponse)
+export type ReadingSkill =
+  | 'word-meaning'
+  | 'rhetoric'
+  | 'key-sentence'
+  | 'writing-order'
+  | 'structure'
+  | 'expression'
+
+export type ReadingSubQuestion = { id: string; skill?: ReadingSkill } & (
+  | ({ type: 'choice' } & ChoiceFields)
+  | ({ type: 'handwrite-short'; explanation?: string } & WrittenResponse)
+  | ({ type: 'highlight-sentence'; paragraphIndex?: number } & WrittenResponse)
+)
 
 export interface ReadingGroupQuestion extends QuestionBase {
   type: 'reading-group'
@@ -171,6 +181,8 @@ export interface DailySessionRecord {
   track: SubjectTrack | 'mixed'
   startedAt: number
   completedAt?: number
+  /** 已完成的旧卷无此标记，保留当时的作答和评级。 */
+  readingVersion?: 2
   durationMinutes: number
   attempts: QuestionAttempt[]
 }

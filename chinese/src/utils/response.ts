@@ -1,7 +1,7 @@
-import type { Question, QuestionAttempt, WritingBlank } from '../types/review'
-import { drawLayer, grid, ink, jade, kai, lined, original, proofHeight, sans,
+import type { Question, QuestionAttempt, ReadingSkill, WritingBlank } from '../types/review'
+import { blue, drawLayer, grid, ink, jade, kai, lined, original, proofHeight, sans,
   sheetWidth, writingHeight, type Context } from './ink'
-import { choiceResult, circled } from './session'
+import { choiceResult, circled, letter, skillNames } from './session'
 
 // 批改底图和出图复用相同尺寸和换行。每题只有一个 parentInk，跨设备仍能对准所有词槽。
 export interface Block {
@@ -16,7 +16,7 @@ export function textBlock(text: string, size = 22, color = ink, font = sans,
     let row = '', units = 0
     for (const char of t) {
       const advance = /[ -~]/.test(char) ? 0.59 : 1
-      if ((units + advance) * size > width && !'，。！？：；】”'.includes(char)) {
+      if ((units + advance) * size > width && !'，。、！？：；】”）》'.includes(char)) {
         result.push(row)
         row = ''
         units = 0
@@ -49,7 +49,44 @@ export function stack(blocks: Block[], gap = 8): Block {
   }
 }
 
-export function response(q: Question, a: QuestionAttempt): Block {
+export function readingHeading(prompt: string, skill: ReadingSkill | undefined, width: number): Block {
+  if (!skill) return textBlock(prompt, 19, ink, sans, width)
+  const tag = skillNames[skill]
+  const tagWidth = tag.length * 15 + 14
+  const title = textBlock(prompt, 19, ink, sans, width - tagWidth - 10)
+  return { height: title.height, paint(ctx) {
+    ctx.fillStyle = '#E5F0EB'
+    ctx.fillRect(0, 2, tagWidth, 25)
+    ctx.fillStyle = jade
+    ctx.font = 'bold 15px ' + sans
+    ctx.fillText(tag, 7, 21)
+    ctx.translate(tagWidth + 10, 0)
+    title.paint(ctx)
+  } }
+}
+
+// 选项字母单独占一列，长句换行后仍与首行文字对齐。
+export function optionList(options: string[], width: number, selected?: number): Block {
+  return stack(options.map((option, i) => {
+    const color = selected === i ? blue : ink
+    const content = textBlock(option, 18, color, sans, width - 36)
+    return { height: content.height, paint(ctx) {
+      ctx.fillStyle = color
+      ctx.font = 'bold 17px ' + sans
+      ctx.fillText(letter(i) + '.', 7, 20)
+      if (selected === i) {
+        ctx.strokeStyle = color
+        ctx.beginPath()
+        ctx.arc(15, 14, 13, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.translate(36, 0)
+      content.paint(ctx)
+    } }
+  }), 2)
+}
+
+export function response(q: Question, a: QuestionAttempt, legacyReading = false): Block {
   const blocks: Block[] = []
   function written(id: string) {
     const text = a.textBySlot[id]
@@ -61,6 +98,17 @@ export function response(q: Question, a: QuestionAttempt): Block {
         drawLayer(ctx, data, 0, 0, sheetWidth, writingHeight)
       },
     })
+  }
+  if (legacyReading) {
+    if (a.selectedIndex !== undefined) blocks.push(textBlock('选择 ' + letter(a.selectedIndex)))
+    if (q.type === 'reading-group') q.subQuestions.forEach(({ id }, i) => {
+      const selected = a.selectedBySubQuestion?.[id]
+      const hasWriting = a.textBySlot[id] || a.inkBySlot[id]?.strokes.length
+      if (selected === undefined && !hasWriting) return
+      blocks.push(textBlock(circled(i) + (selected === undefined ? '' : ' 选择 ' + letter(selected)), 18, jade))
+      if (hasWriting) written(id)
+    })
+    return stack(blocks.length ? blocks : [textBlock('未作答')])
   }
   switch (q.type) {
     case 'pinyin-write':
@@ -113,12 +161,13 @@ export function response(q: Question, a: QuestionAttempt): Block {
     case 'sentence-write': written(q.id); break
     case 'reading-group':
       q.subQuestions.forEach((sub, i) => {
-        blocks.push(textBlock(circled(i) + ' ' + sub.prompt, 18, jade))
-        if (sub.type === 'choice') blocks.push(textBlock(choiceResult(sub, a.selectedBySubQuestion?.[sub.id]).picked))
+        blocks.push(readingHeading(circled(i) + ' ' + sub.prompt, sub.skill, sheetWidth))
+        if (sub.type === 'choice') blocks.push(optionList(sub.options, sheetWidth, a.selectedBySubQuestion?.[sub.id]))
         else written(sub.id)
       })
       break
-    case 'choice': blocks.push(textBlock(choiceResult(q, a.selectedIndex).picked))
+    case 'choice': blocks.push(q.track === 'reading' ? optionList(q.options, sheetWidth, a.selectedIndex)
+      : textBlock(choiceResult(q, a.selectedIndex).picked))
   }
   return stack(blocks)
 }

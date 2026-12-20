@@ -118,26 +118,60 @@ describe('教材范围和题型契约', () => {
     }
   })
 
-  it('阅读分层，画线答案可在标明的自然段中直接找到', () => {
+  it('十篇阅读保留课次、篇目、时长和段落层次', () => {
+    expect(groups.map(q => q.id)).toEqual(['r-flowers', 'r-road', 'r-autumn', 'r-sea', 'r-music',
+      'r-snail', 'r-rainbow', 'r-kapok', 'r-harbour', 'r-books'])
     for (const [type, min] of Object.entries({ 'in-class': 5, 'extra-curricular': 4, 'happy-reading': 1 })) {
-      expect(groups.filter(q => q.sourceType === type).length).toBeGreaterThanOrEqual(min)
+      expect(groups.filter(q => q.sourceType === type)).toHaveLength(min)
     }
+    const lessons = ['2 花的学校', '5 铺满金色巴掌的水泥道', '6 秋天的雨', '16 富饶的西沙群岛', '21 大自然的声音']
     for (const q of groups) {
       expect(q.illustrationId).toBeDefined()
       expect(q.estimatedMinutes).toBe(q.sourceType === 'in-class' ? 5 : 6)
       checkStrings(q.paragraphs)
-      if (q.sourceType !== 'in-class') {
+      if (q.sourceType === 'in-class') {
+        const lesson = q.sourceNote.match(/^第(\d+)课节选/)?.[1] + ' ' + q.title
+        expect(lessons).toContain(lesson)
+        expect(UNITS.find(u => u.id === q.unit)?.lessons).toContain(lesson)
+        expect(q.id === 'r-autumn' ? [2, 3] : [3]).toContain(q.paragraphs.length)
+        expect(q.subQuestions.every(sub => sub.type === 'choice')).toBe(true)
+      } else {
         const length = q.paragraphs.join('').match(/\p{Script=Han}/gu)?.length ?? 0
         expect(length).toBeGreaterThanOrEqual(220)
         expect(length).toBeLessThanOrEqual(360)
       }
-      expect(q.subQuestions.length).toBeGreaterThanOrEqual(3)
-      expect(q.subQuestions.length).toBeLessThanOrEqual(4)
-      expect(new Set(q.subQuestions.map(s => s.type))).toEqual(new Set(['choice', 'handwrite-short', 'highlight-sentence']))
+    }
+  })
+
+  it('每篇四题，至少八篇全选择，原句可点选，五大考点均有充分覆盖', () => {
+    const subs = groups.flatMap(q => q.subQuestions)
+    expect(subs.filter(sub => sub.type === 'highlight-sentence')).toHaveLength(0)
+    expect(subs.filter(sub => sub.type === 'choice').length / subs.length).toBeGreaterThanOrEqual(.9)
+    expect(groups.filter(q => q.subQuestions.every(sub => sub.type === 'choice')).length).toBeGreaterThanOrEqual(8)
+    const core = ['word-meaning', 'rhetoric', 'key-sentence', 'writing-order', 'structure']
+    for (const skill of core) {
+      expect(subs.filter(sub => sub.skill === skill && sub.type === 'choice').length, skill).toBeGreaterThanOrEqual(5)
+    }
+    const singles = READING_QUESTIONS.filter(q => q.type === 'choice')
+    expect(singles).toHaveLength(14)
+    for (const item of [...subs, ...singles]) {
+      expect(item.prompt).not.toMatch(/画出|画线|划线|抄写|摘录/)
+      expect('explanation' in item && item.explanation?.length).toBeGreaterThan(15)
+      if (item.type === 'choice') {
+        expect(core).toContain(item.skill)
+        expect([3, 4]).toContain(item.options.length)
+      } else {
+        expect(item.type).toBe('handwrite-short')
+        expect(item.skill).toBe('expression')
+      }
+    }
+    for (const q of groups) {
+      expect(q.subQuestions).toHaveLength(4)
+      expect(q.subQuestions.filter(s => s.type === 'choice').length).toBeGreaterThanOrEqual(3)
+      expect(q.subQuestions.some(s => s.skill === 'key-sentence')).toBe(true)
       for (const sub of q.subQuestions) {
-        if (sub.type !== 'highlight-sentence') continue
-        const paragraph = sub.paragraphIndex === undefined ? q.paragraphs.join('') : q.paragraphs[sub.paragraphIndex]
-        for (const line of sub.referenceAnswers) expect(paragraph).toContain(line)
+        if (sub.type !== 'choice' || sub.skill !== 'key-sentence') continue
+        for (const option of sub.options) expect(q.paragraphs.join('\n'), q.title).toContain(option)
       }
     }
   })

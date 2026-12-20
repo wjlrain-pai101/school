@@ -3,39 +3,52 @@ import { ArrowLeft, CheckCheck, PenLine, Trophy } from 'lucide-react'
 import type { AppProgressState, DailySessionRecord, QuestionAttempt } from '../types/review'
 import { red, sheetWidth } from '../utils/ink'
 import { response } from '../utils/response'
-import { clock, grades, prompt, questionFor, references, sessionTitle, sessionTopic, summarize, types } from '../utils/session'
+import { circled, clock, grades, isChoiceReading, isLegacyReading, legacyReadingTitle, prompt, questionFor, references,
+  sessionTitle, sessionTopic, summarize, types } from '../utils/session'
 import { getQuestionCategory } from '../utils/category'
 import { CategoryBadge, Track } from './Track'
 import { Dialog } from './Dialog'
 import { InkPad, Tools, usePen } from './handwriting/InkPad'
 import { PaperActions } from './PaperActions'
+import { SkillTag } from './Reading'
 import type { SessionProps } from './PracticeSessionView'
 
-function Compare({ a, penOnly, change, locked }: {
+interface CompareProps {
   a: QuestionAttempt; penOnly: boolean; change: (patch: Partial<QuestionAttempt>) => void; locked: boolean
-}) {
+}
+
+function StudentPaper({ a, penOnly, change, locked, legacy = false }: CompareProps & { legacy?: boolean }) {
   const [marking, setMarking] = useState(false)
   const brush = usePen(red, true)
   const q = questionFor(a)
-  const base = useMemo(() => response(q, a), [q, a.inkBySlot, a.selectedBySubQuestion, a.selectedIndex, a.textBySlot])
+  const base = useMemo(() => response(q, a, legacy), [q, legacy, a.inkBySlot, a.selectedBySubQuestion, a.selectedIndex, a.textBySlot])
   const binding = { value: a.parentInk, onChange: (parentInk: NonNullable<QuestionAttempt['parentInk']>) => change({ parentInk }) }
-  return <div className="compare">
-    <div className="student">
-      <div className="row spread"><b>孩子的作答</b>
-        {!locked && <button className="quiet grade-entry" aria-pressed={marking} onClick={() => setMarking(!marking)}>
-          <PenLine/>{marking ? '收起红笔' : '红笔批注'}</button>}
-      </div>
-      {marking && <Tools brush={brush} {...binding}/>}
-      <InkPad width={sheetWidth} height={base.height} paintBase={base.paint} {...binding} label="家长批注区"
-        pen={brush.pen} readOnly={!marking} penOnly={penOnly}/>
+  return <div className="student">
+    <div className="row spread"><b>孩子的作答</b>
+      {!locked && <button className="quiet grade-entry" aria-pressed={marking} onClick={() => setMarking(!marking)}>
+        <PenLine/>{marking ? '收起红笔' : '红笔批注'}</button>}
     </div>
-    <div className="reference stack"><b>标准答案与解析</b>
-      {references(q, a).map((ref, i) => <div key={i}>
-        {ref.title && <h4>{ref.title}</h4>}
+    {marking && <Tools brush={brush} {...binding}/>}
+    <InkPad width={sheetWidth} height={base.height} paintBase={base.paint} {...binding} label="家长批注区"
+      pen={brush.pen} readOnly={!marking} penOnly={penOnly}/>
+  </div>
+}
+
+function Compare(props: CompareProps) {
+  const { a } = props
+  const q = questionFor(a)
+  const objective = isChoiceReading(q)
+  const refs = references(q, a)
+  return <div className={objective ? 'reading-review' : 'compare'}>
+    {!objective && <StudentPaper {...props}/>}
+    <div className="reference stack">
+      <b>标准答案与解析{objective && ` · 答对 ${refs.filter(ref => ref.choice?.correct).length} / ${refs.length} 题`}</b>
+      {refs.map((ref, i) => <div key={i}>
+        {(ref.title || ref.skill) && <h4><SkillTag skill={ref.skill}/>{ref.title}</h4>}
         {ref.choice && <strong className={ref.choice.correct ? 'correct' : 'wrong'}>
-          {ref.choice.correct ? '✓ 正确' : '✗ 错误'} · 孩子选了 {ref.choice.picked}
+          {ref.choice.correct ? '✓ 正确' : '✗ 错误'} · 孩子作答　{ref.choice.picked}
         </strong>}
-        <p className="font-kaiti">{ref.answer}</p>
+        <p className="font-kaiti">{ref.choice && '标准答案　'}{ref.answer}</p>
         <ul>{ref.detail.map(point => <li key={point}>{point}</li>)}</ul>
       </div>)}
     </div>
@@ -55,25 +68,28 @@ export function GradingWorkbench({ session: s, penOnly, togglePen, update, back,
     </header>
     <div className="row spread wrap">
       <div className="row wrap"><Track session={s}/><h3>{sessionTopic(s)}</h3></div>
-      {locked ? <PaperActions session={s}/> : <small>选择题已自动批改 · 阅读小题请综合评定</small>}
+      {locked ? <PaperActions session={s}/> : <small>选择题和纯选择阅读已自动判分，含手写的题目请家长评定。</small>}
     </div>
     {s.attempts.map((a, i) => {
       const q = questionFor(a)
+      const legacy = isLegacyReading(s, q)
       const change = (patch: Partial<QuestionAttempt>) => update(i, patch)
       return <section className="card question stack" key={q.id} data-status={a.status}>
         <div className="row spread wrap">
           <div className="row wrap"><h2>{i+1} · {types[q.type]}</h2><CategoryBadge category={getQuestionCategory(q)}/>
             {a.isReviewItem && <span className="badge reading">回炉错题</span>}</div>
           <strong className={a.status}>{a.autoGraded && '自动判分　'}{grades[a.status]}</strong></div>
-        <p className="prompt">{prompt(q)}</p>
-        {q.type === 'reading-group' && <details><summary>展开原文</summary>{q.paragraphs.map(p => <p key={p}>{p}</p>)}</details>}
-        <Compare a={a} change={change} penOnly={penOnly} locked={locked}/>
+        <p className="prompt">{legacy ? legacyReadingTitle(q) : prompt(q)}</p>
+        {!legacy && q.type === 'reading-group' && <details><summary>展开原文</summary>
+          {q.paragraphs.map((p, n) => <p key={n}>{circled(n)} {p}</p>)}</details>}
+        {legacy ? <StudentPaper a={a} change={change} penOnly={penOnly} locked legacy/> :
+          <Compare a={a} change={change} penOnly={penOnly} locked={locked}/>}
         {locked ? a.gradingNote && <p>家长评语　{a.gradingNote}</p> :
           <div className="grade-row row wrap">
             {(['correct', 'partial', 'wrong'] as const).map(status =>
               <button key={status} aria-pressed={a.status === status} className={'secondary ' + status}
                 onClick={() => change({ status, autoGraded: false })}>{grades[status]}
-                {status !== 'correct' && <small>{status === 'partial' ? '字形需巩固' : '加入滚动复习'}</small>}
+                {status !== 'correct' && <small>{status === 'partial' ? '再巩固一下' : '加入滚动复习'}</small>}
               </button>)}
             <input type="text" maxLength={150} placeholder="家长评语（选填）" value={a.gradingNote ?? ''}
               onChange={e => change({ gradingNote: e.target.value })}/>

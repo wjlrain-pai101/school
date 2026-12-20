@@ -257,11 +257,13 @@ progress::-moz-progress-bar {background:currentColor}
 .context p,.poem p,blockquote p {font-size:24px; line-height:2}
 .context b {display:inline-block; font:600 18px/1.5 var(--font-sans); color:var(--jade); border-bottom:1px dashed #759989; padding:0 6px; margin:0 4px}
 .choices {gap:12px}
-.choices button {display:flex; justify-content:start; font-size:19px; font-weight:500; text-align:left; padding:14px 18px; gap:14px; border:1px solid var(--line); background:white}
-.choices strong {display:grid; place-items:center; width:34px; height:34px; flex:none; border-radius:50%; background:#f5f3ec; font-size:16px}
+.choices button {display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; font-size:18px; line-height:1.7; font-weight:500; text-align:left; padding:12px 14px; gap:10px; border:1px solid var(--line); background:white}
+.choices button span {white-space:normal; overflow-wrap:anywhere}
+.choices strong {display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#f5f3ec; font-size:16px}
 .choices button[aria-pressed=true],.tools [aria-pressed=true].icon {border-color:var(--jade); color:var(--jade); background:var(--mint)}
 .choices button[aria-pressed=true] strong {background:var(--jade); color:white}
-.choices svg {margin-left:auto}
+.choices svg {margin-top:4px}
+.choices button[aria-pressed=false] svg {visibility:hidden}
 .poem,blockquote {background:#f7f3e7; padding:18px; border-radius:12px; text-align:center}
 .poem h2 {font-size:30px}
 .poem p {margin-top:10px; font-size:19px; line-height:1.75}
@@ -297,14 +299,12 @@ blockquote {text-align:left; border-left:4px solid #e7bc78}
 .reading-layout>.passage {position:sticky; top:16px; max-height:calc(100svh - 36px); overflow:auto; padding-right:12px}
 .passage h2,.passage small {display:block; text-align:center; margin-top:8px}
 .passage h2 {font-size:28px}
-.passage p {margin:12px auto; font:22px/2 var(--kai)}
-.passage b {color:var(--amber); margin-right:6px}
-.passage .tip {margin-top:16px; color:#855018; background:#fbefdb}
-.passage button {display:inline; border-radius:3px; text-align:left; font-weight:400; padding-bottom:3px}
-.passage button[aria-pressed=true] {background:#ffedb9; box-shadow:inset 0 -2px #c98928}
-.passage button:hover {background:#fff1cd}
-.sub-questions section {border-bottom:1px dashed var(--line); padding:0 0 22px}
-.original-toggle {display:none}
+.passage p {margin:14px auto; font:21px/1.9 var(--kai); text-align:justify}
+.passage b {color:var(--amber); margin-right:.45em; font-family:var(--font-sans)}
+.skill-tag {display:inline-block; vertical-align:middle; margin:0 8px 3px 0; padding:2px 8px; border-radius:6px; background:#e5f0eb; color:#22634f; font:600 13px/1.55 var(--font-sans); white-space:nowrap}
+.sub-questions section {gap:14px; scroll-margin-top:72px}
+.sub-questions section:not(:last-child) {border-bottom:1px dashed var(--line); padding-bottom:22px}
+.reading-toolbar {display:none}
 .compare {display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:start}
 .student,.reference {border-radius:14px; padding:16px 20px}
 .student {border:1px solid var(--line)}
@@ -315,6 +315,11 @@ blockquote {text-align:left; border-left:4px solid #e7bc78}
 .reference>b {color:var(--jade)}
 .reference .font-kaiti {font-size:24px; color:#175842; white-space:pre-line; margin:5px 0}
 .reference ul {list-style:disc; padding-left:19px; color:#445a52; line-height:1.8}
+.reading-review .reference {display:grid; grid-template-columns:1fr 1fr}
+.reading-review .reference>b {grid-column:1/-1}
+.reading-review .reference>div {padding:14px; border-radius:10px; background:white}
+.reading-review h4 {margin-bottom:8px}
+.reading-review .font-kaiti {font-size:19px}
 .prompt {white-space:pre-line; font-size:18px}
 .grade-row button {flex-direction:column; gap:0; font-size:17px; min-width:135px; padding:7px}
 .grade-row button small {font-size:12px; color:inherit}
@@ -380,8 +385,14 @@ dialog::backdrop {background:#1c2a27a1}
   .word-slot {justify-content:center}
   .cell-labels span {font-size:16px}
   .reading-layout,.compare {display:flex; flex-direction:column; align-items:stretch}
+  .reading-layout {gap:16px}
   .reading-layout>.passage {position:static; padding-right:0; max-height:none}
-  .original-toggle {display:flex; position:fixed; right:4%; bottom:70px; z-index:1; padding:6px 12px; font-size:14px}
+  .passage p {font-size:19px}
+  .reading-toolbar {display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:1; padding:6px 0; background:var(--card); border-bottom:1px solid var(--line)}
+  .reading-toolbar button {flex:none; padding:6px 12px; font-size:14px}
+  .choices {gap:9px}
+  .choices button {padding:10px; font-size:17px; gap:8px}
+  .reading-review .reference {grid-template-columns:1fr}
   .drawer {margin:auto 0 0; width:100%; max-width:100%; border-radius:20px 20px 0 0}
   .grade-row button {min-width:0; flex:1; font-size:15px; padding-inline:3px}
   .grade-row input {flex-basis:100%}

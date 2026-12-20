@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, ListChecks, Pause, Play, RotateCw } from 'lucide-react'
 import type { DailySessionRecord, Question, QuestionAttempt } from '../types/review'
-import { answered, clock, questionFor, sessionTopic, types } from '../utils/session'
+import { answered, clock, isChoiceReading, questionFor, sessionTopic, types } from '../utils/session'
 import { getQuestionCategory, minutesOf } from '../utils/scheduler'
 import { ProofreadPad } from './handwriting/ProofreadPad'
 import { LinesPad, TianziWordPad, type WritingProps } from './handwriting/TianziWordPad'
 import { SceneIllustration } from './illustrations/IllustrationView'
 import { PaperActions, ParentGate } from './PaperActions'
-import { Choices, Reading } from './Reading'
+import { Choices, Reading, SkillTag } from './Reading'
 import { CategoryBadge, Track } from './Track'
 
 function Task({ question: q, ...props }: WritingProps & { question: Question }) {
@@ -22,7 +22,7 @@ function Task({ question: q, ...props }: WritingProps & { question: Question }) 
         [{ id: s.id, pinyin: s.pinyin, count: s.pinyin.length }])}/>
     </>
     case 'choice': return <>
-      <h3>{q.prompt}</h3>
+      <h3><SkillTag skill={q.skill}/>{q.prompt}</h3>
       <Choices options={q.options} selected={props.attempt.selectedIndex} choose={selectedIndex => props.update({ selectedIndex })}/>
     </>
     case 'poem-dictation':
@@ -84,10 +84,12 @@ export function PracticeSessionView({ session: s, update, penOnly, togglePen, ba
         <div className="row wrap"><b className={q.track}>{index + 1} / {s.attempts.length}</b><h2>{types[q.type]}</h2>
           <CategoryBadge category={getQuestionCategory(q)}/>
           {a.isReviewItem && <span className="badge reading">回炉错题</span>}</div>
-        <label><input type="checkbox" checked={penOnly} onChange={togglePen}/>仅手写笔（防误触）</label>
+        {q.type !== 'choice' && !isChoiceReading(q) &&
+          <label><input type="checkbox" checked={penOnly} onChange={togglePen}/>仅手写笔（防误触）</label>}
       </div>
       <Task question={q} attempt={a} penOnly={penOnly}
-        update={patch => update(index, { ...patch, status: 'ungraded', autoGraded: false })}/>
+        update={patch => update(index, isChoiceReading(q) && a.status !== 'ungraded' && !a.autoGraded
+          ? patch : { ...patch, status: 'ungraded', autoGraded: false })}/>
     </section>
     <footer className="row spread">
       <button className="secondary" onClick={() => go(index-1)} disabled={!index}><ChevronLeft/>上一题</button>

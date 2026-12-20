@@ -1,7 +1,7 @@
 import { ALL_QUESTIONS, DAILY_PLAN, DAILY_THEMES } from '../data'
 import type {
   AppProgressState, DailySessionRecord, GradeStatus, PlannedQuestion, Question, QuestionAttempt,
-  DailyPracticeMode, DailySessionPlan, ReadingSubQuestion, SubjectTrack,
+  DailyPracticeMode, DailySessionPlan, ReadingGroupQuestion, ReadingSkill, ReadingSubQuestion, SubjectTrack,
 } from '../types/review'
 import { applyGradeToMistakes, buildCategorySpecialtyPlan, buildComprehensiveSessionPlan, minutesOf } from './scheduler'
 import { modeName } from './category'
@@ -20,6 +20,10 @@ export const types = {
   'reading-group': '阅读理解',
 }
 export const grades = { correct: '✓ 全对', partial: '△ 半对', wrong: '✗ 错了', ungraded: '待批改' }
+export const skillNames: Record<ReadingSkill, string> = {
+  'word-meaning': '词语理解', rhetoric: '修辞手法', 'key-sentence': '关键句/中心句',
+  'writing-order': '写作顺序', structure: '写作结构', expression: '想象表达',
+}
 export const circled = (i: number) => String.fromCharCode(9312 + i)
 export const letter = (i: number) => String.fromCharCode(65 + i)
 export const themeFor = (day: number) => DAILY_THEMES[(day - 1) % DAILY_THEMES.length]!
@@ -105,21 +109,45 @@ export function prompt(q: Question) {
 }
 
 type Choice = Extract<Question | ReadingSubQuestion, { type: 'choice' }>
+type ChoiceReading = Omit<ReadingGroupQuestion, 'subQuestions'> & {
+  subQuestions: Extract<ReadingSubQuestion, { type: 'choice' }>[]
+}
+
+export function isChoiceReading(q: Question): q is ChoiceReading {
+  return q.type === 'reading-group' && q.subQuestions.length > 0 && q.subQuestions.every(sub => sub.type === 'choice')
+}
+
+// 旧备份只存作答和题号。旧卷的选项序号不能按新题面解释。
+export function isLegacyReading(s: DailySessionRecord, q: Question) {
+  return q.track === 'reading' && s.completedAt !== undefined && s.readingVersion === undefined
+}
+
+export function legacyReadingTitle(q: Question) {
+  return (q.type === 'reading-group' ? '《' + q.title + '》' : '') + '旧版作答 · 保留原评级'
+}
+
 export function choiceResult(q: Choice, selected?: number) {
-  const describe = (i?: number) => i === undefined ? '未选择' : letter(i) + '. ' + q.options[i]
+  const describe = (i?: number) => i === undefined || q.options[i] === undefined ? '未选择' : letter(i) + '. ' + q.options[i]
   return { correct: q.correctIndex === selected, picked: describe(selected), answer: describe(q.correctIndex) }
 }
 
 export function autoGrade(s: DailySessionRecord): DailySessionRecord {
+  if (s.completedAt !== undefined) return s
   return { ...s, attempts: s.attempts.map(a => {
+    if (a.status !== 'ungraded' && !a.autoGraded) return a
     const q = questionFor(a)
-    if (q.type !== 'choice' || (a.status !== 'ungraded' && !a.autoGraded)) return a
+    if (isChoiceReading(q)) {
+      const correct = q.subQuestions.filter(sub => a.selectedBySubQuestion?.[sub.id] === sub.correctIndex).length
+      return { ...a, autoGraded: true, status: correct === q.subQuestions.length ? 'correct' : correct ? 'partial' : 'wrong' }
+    }
+    if (q.type !== 'choice') return a
     return { ...a, autoGraded: true, status: choiceResult(q, a.selectedIndex).correct ? 'correct' : 'wrong' }
   }) }
 }
 
 export interface Reference {
   title?: string
+  skill?: ReadingSkill | undefined
   answer: string
   detail: string[]
   choice?: ReturnType<typeof choiceResult>
@@ -132,17 +160,19 @@ export function references(q: Question, a: QuestionAttempt): Reference[] {
     case 'poem-dictation': return [{ answer: q.blanks.map(b => b.prefix + '【' + b.answer + '】' + b.suffix).join('　'), detail: [q.explanation] }]
     case 'proofread': return [{ answer: q.correctedSentence, detail: [q.symbolGuide, q.explanation] }]
     case 'reading-group': return q.subQuestions.map((sub, i) => {
-      const title = circled(i) + ' ' + sub.prompt
+      const heading = { title: circled(i) + ' ' + sub.prompt, skill: sub.skill }
       if (sub.type === 'choice') {
         const choice = choiceResult(sub, a.selectedBySubQuestion?.[sub.id])
-        return { title, choice, answer: choice.answer, detail: [sub.explanation] }
+        return { ...heading, choice, answer: choice.answer, detail: [sub.explanation] }
       }
-      return { title, answer: sub.referenceAnswers.join('\n'), detail: sub.rubricPoints }
+      const detail = sub.type === 'handwrite-short' && sub.explanation
+        ? [sub.explanation, ...sub.rubricPoints] : sub.rubricPoints
+      return { ...heading, answer: sub.referenceAnswers.join('\n'), detail }
     })
     case 'sentence-write': return [{ answer: q.referenceAnswers.join('\n'), detail: q.rubricPoints }]
     case 'choice': {
       const choice = choiceResult(q, a.selectedIndex)
-      return [{ choice, answer: choice.answer, detail: [q.explanation] }]
+      return [{ skill: q.skill, choice, answer: choice.answer, detail: [q.explanation] }]
     }
   }
 }
@@ -161,7 +191,7 @@ export function finish(s: DailySessionRecord, progress: AppProgressState, now = 
   const mistakeQueue = s.attempts.reduce((queue, a) =>
     applyGradeToMistakes(queue, questionFor(a), a.status, day, now), progress.mistakeQueue)
   return {
-    session: { ...s, completedAt: now },
+    session: { ...s, completedAt: now, readingVersion: 2 as const },
     progress: { currentDay: day + Number(s.kind === 'daily' && day === s.dayNumber), updatedAt: now, mistakeQueue },
   }
 }

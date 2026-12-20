@@ -1,7 +1,8 @@
 import type { DailySessionRecord, IllustrationId, Question, QuestionAttempt } from '../types/review'
 import { blue, drawLayer, grid, ink, jade, kai, lined, original, proofHeight, red, sans, sheetWidth } from './ink'
-import { response, stack, textBlock, type Block } from './response'
-import { circled, clock, grades, letter, prompt, questionFor, references, sessionLabel, sessionTopic, summarize, types } from './session'
+import { optionList, readingHeading, response, stack, textBlock, type Block } from './response'
+import { circled, clock, grades, isChoiceReading, isLegacyReading, legacyReadingTitle, prompt, questionFor,
+  references, sessionLabel, sessionTopic, summarize, types } from './session'
 import { categoryNames, getQuestionCategory } from './category'
 
 const width = 800
@@ -62,8 +63,9 @@ async function scene(id: IllustrationId): Promise<Block> {
   return { height: 160, paint: ctx => ctx.drawImage(image, (inside - 320) / 2, 0, 320, 160) }
 }
 
-function blank(q: Question): Block[] {
-  const options = (items: string[]) => items.map((v, i) => text(letter(i) + '.  ' + v, 19))
+function paperWork(q: Question, graded?: QuestionAttempt): Block[] {
+  // 纯选择阅读按小题分页，含手写的题保留整张批注底图的坐标。
+  if (graded && !isChoiceReading(q)) return [gradedAnswer(q, graded)]
   switch (q.type) {
     case 'pinyin-write': {
       const slots = q.contextSegments.flatMap(s => s.type === 'slot' ? [s] : [])
@@ -95,21 +97,21 @@ function blank(q: Question): Block[] {
         ctx.fillText(b.suffix, x + b.charCount * size + 6, 41)
       },
     }))
-    case 'choice': return [stack(options(q.options), 2)]
+    case 'choice': return [optionList(q.options, inside)]
     case 'proofread': return [{ height: proofHeight(q.originalSentence), paint(ctx) {
       ctx.translate((inside - sheetWidth) / 2, 0)
       original(ctx, q.originalSentence)
     } }, lines]
     case 'sentence-write': return [lines, lines]
     case 'reading-group': return q.subQuestions.map((sub, i) => stack([
-      text(circled(i) + ' ' + sub.prompt),
-      ...(sub.type === 'choice' ? options(sub.options) : [lines]),
+      readingHeading(circled(i) + ' ' + sub.prompt, sub.skill, inside),
+      sub.type === 'choice' ? optionList(sub.options, inside, graded?.selectedBySubQuestion?.[sub.id]) : lines,
     ], 3))
   }
 }
 
-function gradedAnswer(q: Question, a: QuestionAttempt): Block {
-  const child = response(q, a)
+function gradedAnswer(q: Question, a: QuestionAttempt, legacy = false): Block {
+  const child = response(q, a, legacy)
   return { height: child.height, paint(ctx) {
     ctx.translate((inside - sheetWidth) / 2, 0)
     child.paint(ctx)
@@ -141,16 +143,26 @@ async function paperBlocks(s: DailySessionRecord, graded: boolean, answers: bool
       ctx.strokeRect(0, 0, 106, 36)
       ctx.fillText(grades[a.status], 13, 26)
     } }
-    const lead = [rule, top, text(prompt(q), 22, ink, kai)]
+    if (isLegacyReading(s, q)) {
+      blocks.push(stack([rule, top, text(legacyReadingTitle(q)), gradedAnswer(q, a, true)]))
+      if (a.gradingNote) blocks.push(text('家长评语　' + a.gradingNote, 20, red, kai))
+      continue
+    }
+    const lead = [rule, top, q.type === 'choice' && q.skill
+      ? readingHeading(q.prompt, q.skill, inside) : text(prompt(q), 22, ink, kai)]
     if (q.illustrationId && q.type !== 'proofread') lead.push(await scene(q.illustrationId))
     if (q.type === 'reading-group') q.paragraphs.forEach((p, n) => lead.push(text(circled(n) + ' ' + p, 20, ink, kai)))
-    const work = graded ? [gradedAnswer(q, a)] : blank(q)
+    const work = paperWork(q, graded ? a : undefined)
     const details = answers ? references(q, a).map((ref, n) => stack([
       text('参考答案 ' + (ref.title ? circled(n) : '') + '　' + ref.answer, 21, jade, kai),
       ...(graded && ref.choice ? [text((ref.choice.correct ? '✓ 正确' : '✗ 错误') + '　孩子作答　' +
         ref.choice.picked, 17, ref.choice.correct ? jade : red)] : []),
       ...ref.detail.map(d => text('· ' + d, 17, blue)),
     ], 3)) : []
+    if (answers && isChoiceReading(q)) {
+      work.forEach((part, n) => { work[n] = stack([part, details[n]!], 4) })
+      details.length = 0
+    }
     if (graded && a.gradingNote) details.push(text('家长评语　' + a.gradingNote, 20, red, kai))
     // 题干与第一块作答区尽量同页，阅读长文和整幅批注底图可各占一页。
     const first = work[0]

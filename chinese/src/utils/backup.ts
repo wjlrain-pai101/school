@@ -71,6 +71,7 @@ function session(value: unknown): value is DailySessionRecord {
     && (value.planDay === undefined || positiveInt(value.planDay))
     && nonnegative(value.startedAt) && nonnegative(value.durationMinutes)
     && (value.completedAt === undefined || nonnegative(value.completedAt))
+    && (value.readingVersion === undefined || value.readingVersion === 2)
     && Array.isArray(value.attempts) && value.attempts.every(attempt)
 }
 
